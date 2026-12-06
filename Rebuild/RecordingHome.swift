@@ -13,6 +13,7 @@ struct RecordingHome: View {
     @State private var scrolled = false
     @State private var rollTask: Task<Void, Never>?
     @State private var rollIndex = 0
+    @State private var recapOpen = false
     let openProfile: () -> Void
 
     private var history: [Track] {
@@ -22,6 +23,7 @@ struct RecordingHome: View {
             return library.data.tracks[item.trackID]
         }
     }
+    private var recap: RecordingRecapData? { RecordingRecapData(library: library.data, component: .year) }
     private var shelves: [CatalogShelf] { online.isEmpty ? explore : online }
     private var catalogPicks: [CatalogEntry] {
         var seen = Set<String>()
@@ -72,6 +74,9 @@ struct RecordingHome: View {
             .overlay(alignment: .top) { header }
         }
         .accessibilityIdentifier("rebuild-home")
+        .fullScreenCover(isPresented: $recapOpen) {
+            if let recap { RecordingRecap(data: recap) { recapOpen = false } }
+        }
         .task { await reload() }
         .refreshable { await reload() }
         .onDisappear { rollTask?.cancel(); rollTask = nil }
@@ -81,7 +86,8 @@ struct RecordingHome: View {
                 do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
                 var ids = slides.map(\.id)
                 if rollPool.count >= 5 { ids.insert("gacha", at: min(1, ids.count)) }
-                guard ids.count > 1, !scrolled, rollTask == nil else { continue }
+                if recap != nil { ids.insert("rewrap", at: 0) }
+                guard ids.count > 1, !scrolled, !recapOpen, rollTask == nil else { continue }
                 let current = page.flatMap { ids.firstIndex(of: $0) } ?? 0
                 withAnimation(.timingCurve(0.32, 0, 0.15, 1, duration: 1.15)) {
                     page = ids[(current + 1) % ids.count]
@@ -122,9 +128,12 @@ struct RecordingHome: View {
 
     @ViewBuilder
     private func hero(height: CGFloat) -> some View {
-        if !slides.isEmpty {
+        if !slides.isEmpty || recap != nil {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
+                    if let recap {
+                        recapHero(recap).containerRelativeFrame(.horizontal).id("rewrap")
+                    }
                     if let first = slides.first {
                         pageFor(first).containerRelativeFrame(.horizontal).id(first.id)
                     }
@@ -158,6 +167,47 @@ struct RecordingHome: View {
                     .accessibilityLabel(loading ? "Loading Home" : "Nothing here yet")
                 }
                 .frame(height: height)
+        }
+    }
+
+    private func recapHero(_ data: RecordingRecapData) -> some View {
+        GeometryReader { frame in
+            ZStack(alignment: .bottomLeading) {
+                if let primary = data.tracks.first {
+                    RecordingArt(url: primary.artwork, fileName: primary.filename, pixels: 270)
+                        .scaleEffect(1.25).blur(radius: 42)
+                }
+                LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12), .black],
+                               startPoint: .top, endPoint: .bottom)
+                Text(String(data.title.suffix(2)))
+                    .font(.system(size: frame.size.width * 0.56, weight: .black))
+                    .tracking(-14)
+                    .foregroundStyle(.white.opacity(0.21))
+                    .offset(x: -9, y: -frame.size.height * 0.37)
+                    .accessibilityHidden(true)
+                ZStack(alignment: .trailing) {
+                    ForEach(Array(data.tracks.prefix(3).reversed().enumerated()), id: .element.id) { rank, track in
+                        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700)
+                            .frame(width: frame.size.width * 0.53, height: frame.size.width * 0.50)
+                            .clipShape(.rect(cornerRadius: 22))
+                            .offset(x: CGFloat(rank * 7), y: CGFloat(20 * rank))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .offset(y: frame.size.height * 0.04)
+                .mask {
+                    LinearGradient(colors: [.white, .white, .clear], startPoint: .top, endPoint: .bottom)
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Your yearly\nrewrap is here")
+                        .font(.system(size: 26, weight: .bold)).tracking(-0.95)
+                    HStack(spacing: 8) {
+                        Button { recapOpen = true } label: { heroPill("View", icon: "arrow.right") }
+                        ShareLink(item: data.summary) { heroPill("Share", icon: "square.and.arrow.up") }
+                    }.buttonStyle(.plain)
+                }.padding(.leading, 31).padding(.bottom, 32)
+            }
+            .clipped()
         }
     }
 

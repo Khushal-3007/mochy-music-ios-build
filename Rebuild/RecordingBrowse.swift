@@ -446,6 +446,9 @@ struct RecordingProfile: View {
                         .font(.system(size: 29, weight: .bold)).monospacedDigit()
                     Text("Total listening time").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel()
+                if let recap = RecordingRecapData(library: library.data, component: .month) {
+                    RecordingScratchCard(recap: recap)
+                }
                 Toggle("Autoplay", isOn: $player.autoplay).padding(15).recordingPanel()
                 Toggle("Shuffle", isOn: $player.shuffle).padding(15).recordingPanel()
                 NavigationLink { RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] }) } label: {

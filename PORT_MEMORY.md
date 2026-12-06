@@ -33,3 +33,5 @@ Run `47715786055` succeeded with six iPhone 16 Pro simulator tests, no failures,
 ## Video rebuild
 
 The user requested a fresh frontend based on the recording. The native target uses an explicit backend allowlist plus new Rebuild views. The archived frontend is outside the build target. The earlier verification records apply to the old target and require new replay.
+
+New rebuild parity is tracked in REBUILD_PARITY.md. The first rebuild CI is 47718468140. This branch adds a real-data annual card and a monthly scratch-card entry using the persisted listening history. Core Recap still has fewer scenes than the submitted recording.
