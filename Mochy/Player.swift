@@ -57,7 +57,8 @@ final class Player: ObservableObject {
     private var pendingSeek: UUID?
     private var notices: [NSObjectProtocol] = []
     private var wantsPlay = false
-    private var didLogTrack = false
+    private var currentPlayID: UUID?
+    private var currentPlaySeconds = 0.0
     private var lastCheckpoint = 0.0
     private var uncommittedListeningTime = 0.0
     private var shuffledBack: [Int] = []
@@ -331,6 +332,8 @@ final class Player: ObservableObject {
     func checkpoint() {
         lastCheckpoint = position
         let elapsed = uncommittedListeningTime
+        let playID = currentPlayID
+        let playSeconds = currentPlaySeconds
         let saved = library.change {
             for track in queue where $0.tracks[track.id] == nil { $0.tracks[track.id] = track }
             $0.queue = queue.map(\.id)
@@ -340,6 +343,9 @@ final class Player: ObservableObject {
             $0.stationFromLink = stationFromLink ? true : nil
             $0.stationCursor = stationCursor
             if elapsed > 0 { $0.listeningSeconds = ($0.listeningSeconds ?? 0) + elapsed }
+            if let playID, let eventIndex = $0.history.firstIndex(where: { $0.id == playID }) {
+                $0.history[eventIndex].listeningSeconds = playSeconds
+            }
         }
         if saved { uncommittedListeningTime = 0 }
     }
@@ -373,7 +379,6 @@ final class Player: ObservableObject {
         wantsPlay = autoPlay && !stopForSleep
         playing = false
         loading = false
-        didLogTrack = false
         automaticStart = automatic
         currentSource = nil
         failedSources = []
@@ -382,6 +387,8 @@ final class Player: ObservableObject {
         position = startAt
         duration = PlaybackDuration.valid(track?.duration) ?? 0
         checkpoint()
+        currentPlayID = nil
+        currentPlaySeconds = 0
         updateNowPlaying()
         guard let track else { wantsPlay = false; return }
         loading = true
@@ -546,7 +553,9 @@ final class Player: ObservableObject {
         let played = playbackEnd.map { min($0, time.seconds) } ?? time.seconds
         let delta = played - position
         if playing && delta > 0 && delta <= 1.6 {
-            uncommittedListeningTime += delta / max(0.5, Double(speed))
+            let elapsed = delta / max(0.5, Double(speed))
+            uncommittedListeningTime += elapsed
+            currentPlaySeconds += elapsed
         }
         position = max(0, played)
         if let deadline = sleepTimer.deadline, Date() >= deadline {
@@ -554,12 +563,13 @@ final class Player: ObservableObject {
             pause()
             scheduleSleepTimer()
         }
-        if let track, playing, !didLogTrack, position > 1 {
+        if let track, playing, currentPlayID == nil, position > 1 {
             radioFailures = 0
-            didLogTrack = true
+            let event = Played(trackID: track.id, date: Date(), listeningSeconds: currentPlaySeconds)
+            currentPlayID = event.id
             library.change {
                 $0.tracks[track.id] = track
-                $0.history.insert(Played(trackID: track.id, date: Date()), at: 0)
+                $0.history.insert(event, at: 0)
                 if $0.history.count > 5000 { $0.history.removeLast($0.history.count - 5000) }
             }
         }

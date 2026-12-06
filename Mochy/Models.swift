@@ -171,6 +171,7 @@ struct Played: Codable, Identifiable {
     var id = UUID()
     let trackID: String
     let date: Date
+    var listeningSeconds: Double? = nil
 }
 
 struct ListeningSkip: Codable {
@@ -225,6 +226,22 @@ struct LibraryData: Codable {
     var skips: [ListeningSkip]? = nil
     var hiddenTracks: Set<String>? = nil
     var listeningSeconds: Double? = nil
+
+    func rankedHomeTracks(now: Date = Date()) -> [Track] {
+        let start = now.addingTimeInterval(-30 * 24 * 60 * 60)
+        let eligible = history.filter { event in
+            event.date > start && event.date <= now
+                && (event.listeningSeconds.map { $0.isFinite && $0 >= 30 } ?? true)
+        }
+        let totals = Dictionary(grouping: eligible, by: \.trackID).mapValues { events in
+            (seconds: events.reduce(0.0) { $0 + ($1.listeningSeconds ?? 0) }, plays: events.count)
+        }
+        return Array(totals.sorted { left, right in
+            if left.value.seconds != right.value.seconds { return left.value.seconds > right.value.seconds }
+            if left.value.plays != right.value.plays { return left.value.plays > right.value.plays }
+            return left.key < right.key
+        }.lazy.compactMap { tracks[$0.key] }.prefix(20))
+    }
 
     mutating func save(_ track: Track) {
         tracks[track.id] = track

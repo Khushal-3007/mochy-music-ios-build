@@ -55,7 +55,7 @@ struct DiscoveryScreen: View {
                     }
                     VStack(alignment: .leading, spacing: 25) {
                         if !recent.isEmpty { CatalogRail(title: "Recently Played", entries: recent.map(CatalogEntry.track)) }
-                        let ranked = rankedHomeTracks
+                        let ranked = library.data.rankedHomeTracks()
                         let columnWidth = frame.size.width * 0.475 >= 320
                             ? frame.size.width * 0.475 : frame.size.width * 0.76
                         if !ranked.isEmpty {
@@ -153,11 +153,6 @@ struct DiscoveryScreen: View {
 
     private var mostPlayed: [Track] {
         tracksByPlayCount(library.data.history)
-    }
-
-    private var rankedHomeTracks: [Track] {
-        let cutoff = Date().addingTimeInterval(-30 * 24 * 60 * 60)
-        return Array(tracksByPlayCount(library.data.history.filter { $0.date >= cutoff }).prefix(20))
     }
 
     private func tracksByPlayCount(_ history: [Played]) -> [Track] {

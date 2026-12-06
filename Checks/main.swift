@@ -5,6 +5,27 @@ func verify(_ condition: @autoclosure () -> Bool, _ description: String) {
     print("PASS \(description)")
 }
 
+let rankingTime = Date(timeIntervalSince1970: 4_000_000)
+let rankA = Track(id: "local:rank-a", source: .local, title: "Rank A", artist: "Fixture")
+let rankB = Track(id: "local:rank-b", source: .local, title: "Rank B", artist: "Fixture")
+let rankC = Track(id: "local:rank-c", source: .local, title: "Rank C", artist: "Fixture")
+var rankingLibrary = LibraryData()
+rankingLibrary.tracks = Dictionary(uniqueKeysWithValues: [rankA, rankB, rankC].map { ($0.id, $0) })
+rankingLibrary.history = [
+    Played(trackID: rankA.id, date: rankingTime, listeningSeconds: 120),
+    Played(trackID: rankB.id, date: rankingTime, listeningSeconds: 45),
+    Played(trackID: rankB.id, date: rankingTime, listeningSeconds: 45),
+    Played(trackID: rankB.id, date: rankingTime.addingTimeInterval(-31 * 86_400), listeningSeconds: 400),
+    Played(trackID: rankC.id, date: rankingTime, listeningSeconds: 29),
+]
+verify(rankingLibrary.rankedHomeTracks(now: rankingTime).map(\.id) == [rankA.id, rankB.id],
+       "rank Home by qualified listening time in the last 30 days")
+let legacyPlay = Played(trackID: rankC.id, date: rankingTime)
+let decodedLegacyPlay = try JSONDecoder().decode(Played.self, from: JSONEncoder().encode(legacyPlay))
+rankingLibrary.history.append(decodedLegacyPlay)
+verify(rankingLibrary.rankedHomeTracks(now: rankingTime).map(\.id) == [rankA.id, rankB.id, rankC.id],
+       "preserve legacy Home history without inventing listening duration")
+
 let csv = "\u{FEFF}Type,Playlist name,Track name,Artist name,Album,Duration (ms),Video ID,Thumbnail\r\n"
     + "Favorite,,Hello,Adele,25,295000,YQHsXMglC9A,https://example.com/a.jpg\r\n"
     + "Playlist,Road trip,\"Song, with \"\"quotes\"\"\",Artist,,,dQw4w9WgXcQ,\r\n"
