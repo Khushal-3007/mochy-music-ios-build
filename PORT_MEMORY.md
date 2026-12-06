@@ -35,3 +35,5 @@ Run `47715786055` succeeded with six iPhone 16 Pro simulator tests, no failures,
 The user requested a fresh frontend based on the recording. The native target uses an explicit backend allowlist plus new Rebuild views. The archived frontend is outside the build target. The earlier verification records apply to the old target and require new replay.
 
 New rebuild parity is tracked in REBUILD_PARITY.md. The first rebuild CI is 47718468140. This branch adds a real-data annual card and a monthly scratch-card entry using the persisted listening history. Core Recap still has fewer scenes than the submitted recording.
+
+The first rebuild (07ecce7, run 47718468140) passed launch, tab navigation and playlist persistence. Its screenshots showed the Search mood backdrop and Library filter styling differences. The subsequent changes moved the mini-player outside detail navigation, added locally generated audio and timed-lyrics integration tests, and updated the artwork tiles and Library pills. The clean source archive contains only native build inputs, licenses, tests and applicable notes.

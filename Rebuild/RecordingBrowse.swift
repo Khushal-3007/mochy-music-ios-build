@@ -46,7 +46,8 @@ struct RecordingSearch: View {
                         }
                     }
                     ForEach(moodGroups, id: \.self) { group in
-                        Text(group).font(.headline)
+                        Text(group).font(.system(size: 19, weight: .bold)).tracking(-0.5)
+                        Divider().overlay(.white.opacity(0.06))
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                             ForEach(moods.filter { $0.group == group }) { mood in
                                 NavigationLink { RecordingCollection(collection: mood.collection) } label: { moodCell(mood) }
@@ -127,9 +128,14 @@ struct RecordingSearch: View {
                           green: Double((mood.color >> 8) & 255) / 255,
                           blue: Double(mood.color & 255) / 255)
         return ZStack(alignment: .leading) {
-            LinearGradient(colors: [color.opacity(0.64), color.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.48)).frame(width: 49, height: 44)
-                .rotationEffect(.degrees(21)).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12)
+            LinearGradient(colors: [color.opacity(0.41), color.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .background(Color(white: 0.14))
+            ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.1)).frame(width: 41, height: 41)
+                    .rotationEffect(.degrees(-23)).offset(x: -13, y: 1)
+                RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.105)).frame(width: 47, height: 44)
+                    .rotationEffect(.degrees(-7)).offset(x: 10, y: 12)
+            }.frame(width: 65).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 13)
             Text(mood.collection.title).font(.system(size: 14, weight: .semibold))
                 .lineLimit(2).padding(.leading, 12).padding(.trailing, 44)
         }.frame(height: 65).clipShape(.rect(cornerRadius: 12))
@@ -161,23 +167,25 @@ struct RecordingLibrary: View {
                     .padding(.horizontal, 14).frame(height: 42).recordingPanel(radius: 21)
                     .accessibilityIdentifier("rebuild-library-search")
                 if query.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 6) {
-                            NavigationLink("All") { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
-                            NavigationLink("Local & downloaded") {
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 7) {
+                            filterChip("All", selected: true) {
+                                RecordingTrackList(title: "All Songs", tracks: sortedSongs)
+                            }
+                            filterChip("Local & downloaded") {
                                 RecordingTrackList(title: "Local & downloaded", tracks: songs.filter {
                                     $0.source == .local || library.data.downloads[$0.id] != nil
                                 })
                             }
-                            NavigationLink("History") {
+                            filterChip("History") {
                                 RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
                             }
-                            NavigationLink("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
-                        }.buttonStyle(.bordered).font(.system(size: 12, weight: .semibold))
-                    }.scrollIndicators(.hidden)
+                        }
+                        filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
+                    }.padding(.top, 13)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                         tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
-                        tile("Playlists", library.data.playlists.count, nil) { playlistList }
+                        tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { playlistList }
                         tile("Albums", Set(songs.compactMap(\.album)).count, songs.first) {
                             RecordingGroupList(title: "Albums", groups: Dictionary(grouping: songs.filter { $0.album != nil }, by: { $0.album ?? "" }))
                         }
@@ -233,6 +241,16 @@ struct RecordingLibrary: View {
         .toolbar { Button("New playlist") { name = ""; naming = true } }
     }
 
+    private func filterChip<Destination: View>(_ title: String, selected: Bool = false,
+        @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink(destination: destination) {
+            Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .padding(.horizontal, 13)
+                .frame(height: 33)
+                .background(.white.opacity(selected ? 0.19 : 0.09), in: Capsule())
+        }.buttonStyle(.plain)
+    }
+
     private func tile<Destination: View>(_ title: String, _ count: Int, _ cover: Track?,
         @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink(destination: destination) {
@@ -244,9 +262,11 @@ struct RecordingLibrary: View {
                 Spacer()
                 if let cover {
                     RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180)
-                        .frame(width: 54, height: 36).clipShape(.rect(cornerRadius: 7))
+                        .frame(width: 56, height: 40).clipShape(.rect(cornerRadius: 9))
+                        .rotationEffect(.degrees(-8)).offset(x: 9, y: 10)
                 }
-            }.padding(11).frame(maxWidth: .infinity, minHeight: 74, alignment: .leading).recordingPanel(radius: 14)
+            }.padding(11).frame(maxWidth: .infinity, minHeight: title == "Recently added" || title == "Liked" ? 94 : 74, alignment: .leading)
+                .recordingPanel(radius: 14).clipShape(.rect(cornerRadius: 14))
         }.buttonStyle(.plain)
     }
 }
