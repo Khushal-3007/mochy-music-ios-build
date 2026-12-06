@@ -25,6 +25,7 @@ struct DiscoveryScreen: View {
     @State private var picked: [CatalogShelf] = []
     @State private var heroIndex: Int? = 0
     @State private var heroVisible = true
+    @State private var heroScrollPercent = 0
     @Environment(\.mochyMotion) private var motion
     private var reduceMotion: Bool { !motion.enabled }
     @State private var loading = false
@@ -37,8 +38,7 @@ struct DiscoveryScreen: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if appearance == .mochyy {
-                        heroArea(height: max(320, min(620, (frame.size.height + frame.safeAreaInsets.top) * 0.61)),
-                                 topInset: frame.safeAreaInsets.top)
+                        heroArea(height: max(320, min(620, (frame.size.height + frame.safeAreaInsets.top) * 0.61)))
                     } else {
                         compactHome(width: frame.size.width, topInset: frame.safeAreaInsets.top)
                     }
@@ -96,6 +96,9 @@ struct DiscoveryScreen: View {
             .scrollIndicators(.hidden)
             .coordinateSpace(name: "mochy-home-scroll")
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) {
+                if appearance == .mochyy { homeHeader }
+            }
         }
         .foregroundStyle(.white)
         .background(MochyUI.page.ignoresSafeArea())
@@ -299,7 +302,7 @@ struct DiscoveryScreen: View {
         .background(Color(hex: 0x1A1A1C), in: RoundedRectangle(cornerRadius: CoverRounding.radius(rounding, scale: 0.65, cap: 18)))
     }
 
-    private func heroArea(height: CGFloat, topInset: CGFloat) -> some View {
+    private func heroArea(height: CGFloat) -> some View {
         ZStack(alignment: .top) {
             if !heroes.isEmpty {
                 ScrollView(.horizontal) {
@@ -322,23 +325,58 @@ struct DiscoveryScreen: View {
                     .mochyLaunchRise(1)
                     .transition(.opacity)
             }
-            HStack {
-                MochyGlyph(name: "MochyMark", width: 27, height: 28)
-                    .mochyLaunchMark()
-                    .padding(.leading, 3)
-                Spacer()
-                ProfileAvatar(action: openProfile)
-            }
-            .foregroundStyle(.white)
-            .padding(.leading, MochyUI.margin).padding(.trailing, MochyUI.margin - 4)
-            .padding(.top, topInset + 12)
         }
         .frame(height: height)
         .background {
             GeometryReader { geometry in
-                let onScreen = geometry.frame(in: .named("mochy-home-scroll")).minY >= -height * 0.08
-                Color.clear.onChange(of: onScreen, initial: true) { _, visible in heroVisible = visible }
+                let offset = geometry.frame(in: .named("mochy-home-scroll")).minY
+                let percent = Int((min(1, max(0, -offset / height)) * 100).rounded())
+                Color.clear.onChange(of: percent, initial: true) { _, value in
+                    heroScrollPercent = value
+                    heroVisible = value <= 8
+                }
             }
+        }
+    }
+
+    // Android HomeScreen keeps this row pinned while the hero scrolls behind it.
+    private var homeHeader: some View {
+        let scrolled = heroScrollPercent > 50
+        return HStack {
+            ZStack(alignment: .leading) {
+                MochyGlyph(name: "MochyMark", width: 31, height: 34)
+                    .mochyLaunchMark()
+                    .opacity(scrolled ? 0 : 1)
+                    .scaleEffect(scrolled ? 0.75 : 1, anchor: .leading)
+                    .blur(radius: scrolled ? 15 : 0)
+                    .accessibilityHidden(scrolled)
+                Text("Home")
+                    .font(MochyUI.font(32, .bold, relative: .largeTitle))
+                    .tracking(-1.92).lineLimit(1)
+                    .opacity(scrolled ? 1 : 0)
+                    .blur(radius: scrolled ? 0 : 15)
+                    .accessibilityHidden(!scrolled)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("mochy-home-pinned-title")
+            }.allowsHitTesting(false)
+            Spacer()
+            ProfileAvatar(action: openProfile)
+                .scaleEffect(scrolled ? 0.9 : 1, anchor: .trailing)
+        }
+        .padding(.leading, MochyUI.margin)
+        .padding(.trailing, MochyUI.margin + 6)
+        .padding(.top, 14).padding(.bottom, 16)
+        .animation(motion.animate(.timingCurve(0.4, 0, 0.2, 1, duration: 0.6)), value: scrolled)
+        .background(alignment: .bottom) {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.9), location: 0),
+                .init(color: .black.opacity(0.6), location: 0.3),
+                .init(color: .black.opacity(0.3), location: 0.6),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            .opacity(Double(heroScrollPercent) / 100)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
         }
     }
 
@@ -540,7 +578,9 @@ struct DiscoveryScreen: View {
             let collection = CatalogCollection(id: "fixture", title: "New releases fixture", detail: "",
                                                filter: .albums,
                                                artwork: URL(string: "https://fixture.invalid/artwork.png"))
-            return [CatalogShelf(id: 0, title: "Release picks", entries: [.collection(collection)])]
+            return ["Release picks", "Recent album picks", "More releases"].enumerated().map {
+                CatalogShelf(id: $0.offset, title: $0.element, entries: [.collection(collection)])
+            }
         }
         #endif
         switch feed {

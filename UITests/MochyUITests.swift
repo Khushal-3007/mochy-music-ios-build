@@ -13,6 +13,12 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["mochy-home-feature-action"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Nothing here yet"].exists)
         capture("Mochy Home Explore-only fallback", app)
+
+        app.swipeUp()
+        let heading = app.staticTexts["mochy-home-pinned-title"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Profile"].exists)
+        capture("Mochy Home pinned heading", app)
     }
 
     @MainActor
