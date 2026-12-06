@@ -1,0 +1,115 @@
+name: Build Mochy Music for AltStore Classic
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub macOS runner
+        type: choice
+        options: [macos-15-intel, macos-15, macos-26]
+        default: macos-15
+      record_interactions:
+        description: Retain a video of the simulator interaction suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode and install build tooling
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Check migration, lyric timing and catalog parsing
+        run: |
+          mkdir -p build
+          xcrun swiftc Mochy/Models.swift Mochy/PlaylistCSV.swift Mochy/Catalog.swift \
+            Mochy/SongVideoMap.swift Mochy/CaptionAligner.swift Mochy/SleepTimer.swift Checks/main.swift -o build/model-checks
+          build/model-checks
+      - name: Compile the arm64 iPhone target
+        run: bash Scripts/build-ipa.sh
+      - name: Probe the live catalog and streaming audio
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          xcrun swiftc Mochy/Models.swift Mochy/Catalog.swift Mochy/SongVideoMap.swift Mochy/CaptionAligner.swift \
+            Checks/LiveCatalog.swift -o build/live-catalog
+          build/live-catalog
+      - name: Verify launch and library persistence in the iPhone simulator
+        env:
+          RECORD_INTERACTIONS: ${{ inputs.record_interactions || false }}
+        run: |
+          simulator="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          iphones = [d for runtime, devices in runtimes.items() if ".iOS-" in runtime
+                     for d in devices if d["name"].startswith("iPhone") and d["isAvailable"]]
+          preferred = next((d for d in iphones if d["name"] == "iPhone 14"), None)
+          if not iphones:
+              raise SystemExit("No available iPhone simulator")
+          print((preferred or iphones[0])["udid"])
+          ')"
+          if [[ "$RECORD_INTERACTIONS" == true ]]; then
+            xcrun simctl bootstatus "$simulator" -b
+            xcrun simctl io "$simulator" recordVideo --codec=h264 --force build/ios-interactions.mp4 \
+              > build/ios-recording.log 2>&1 &
+            recorder=$!
+            trap 'kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true' EXIT
+          fi
+          xcodebuild -project Mochy.xcodeproj -scheme Mochy \
+            -destination "platform=iOS Simulator,id=$simulator" \
+            -derivedDataPath build/SimulatorData -parallel-testing-enabled NO \
+            -resultBundlePath build/SimulatorTests.xcresult test
+      - name: Export the iPhone screenshots
+        if: always()
+        continue-on-error: true
+        run: |
+          if test -d build/SimulatorTests.xcresult; then
+            xcrun xcresulttool get test-results summary --path build/SimulatorTests.xcresult || true
+            xcrun xcresulttool export attachments --path build/SimulatorTests.xcresult --output-path build/screenshots
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mochy-iOS-Screenshots
+          path: |
+            build/screenshots/*.png
+            build/screenshots/manifest.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mochy-iOS-Simulator-Tests
+          path: |
+            build/SimulatorTests.xcresult
+            build/screenshots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.record_interactions }}
+        with:
+          name: Mochy-iOS-Interaction-Recording
+          path: |
+            build/ios-interactions.mp4
+            build/ios-recording.log
+          if-no-files-found: error
+      - name: Verify the device package and bundle corresponding source
+        run: |
+          python3 Scripts/verify-ipa.py build/MochyMusic.ipa
+          git archive --format=zip --prefix=MochyMusic-iOS/ --output=build/MochyMusic-iOS-source.zip "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochyMusic-AltStore-Preview
+          if-no-files-found: error
+          path: |
+            build/MochyMusic.ipa
+            build/MochyMusic.ipa.sha256
+            build/MochyMusic-iOS-source.zip

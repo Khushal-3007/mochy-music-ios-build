@@ -1,0 +1,177 @@
+name: Run the pinned Android reference
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Android build type from the pinned Gradle project
+        type: choice
+        default: Fast
+        options: [Fast, Release]
+      flavor:
+        description: Android variant to run
+        type: choice
+        default: All
+        options: [All, Foss, Gms, Fdroid]
+      reference_run_id:
+        description: Reuse a checksummed APK from a run of this reference workflow
+        type: string
+      fdroid_kotlin_overlay:
+        description: Try the original FOSS Kotlin files in the F-Droid compiler's standard source directory
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ${{ fromJSON(inputs.flavor == 'All' && '["Foss","Gms","Fdroid"]' || format('["{0}"]', inputs.flavor)) }}
+    env:
+      FLAVOR: ${{ matrix.flavor }}
+      BUILD_TYPE: ${{ inputs.build_type }}
+      SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: android-reference
+          path: pinned
+          persist-credentials: false
+      - name: Verify Android archive and inventory
+        run: |
+          mkdir -p evidence android
+          python3 -m zipfile -e pinned/Mochy-Music-mochy-8.5.2.zip android
+          python3 Scripts/audit-android.py pinned/Mochy-Music-mochy-8.5.2.zip android/* | tee evidence/reconciliation.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install toolchain for pinned build
+        run: |
+          sdkmanager 'emulator' "$SYSTEM_IMAGE" 2>&1 | tee evidence/sdk-emulator.txt
+          sdkmanager --list_installed > evidence/sdk-installed.txt
+          test -x "$ANDROID_HOME/emulator/emulator"
+          image_path="$(printf '%s' "$SYSTEM_IMAGE" | tr ';' '/')"
+          test -f "$ANDROID_HOME/$image_path/source.properties"
+      - name: Build the Android reference APK
+        if: ${{ !inputs.reference_run_id }}
+        env:
+          FDROID_KOTLIN_OVERLAY: ${{ inputs.fdroid_kotlin_overlay }}
+        run: |
+          sdkmanager 'ndk;27.0.12077973' 'cmake;3.22.1' 2>&1 | tee evidence/sdk-build-tools.txt
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 \
+              -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+          cd android/*
+          if [[ "$FLAVOR" == Fdroid && "$FDROID_KOTLIN_OVERLAY" == true ]]; then
+            # The pinned build points F-Droid at these files through the Java source set.
+            # Its Kotlin compilation missed them. Add the same bytes under the Kotlin source root.
+            test ! -e app/src/fdroid/kotlin
+            mkdir -p app/src/fdroid/kotlin
+            cp -a app/src/foss/kotlin/. app/src/fdroid/kotlin/
+            diff -qr app/src/foss/kotlin app/src/fdroid/kotlin
+            (cd app/src/fdroid/kotlin && find . -type f -print0 | sort -z | xargs -0 sha256sum) \
+              > "$GITHUB_WORKSPACE/evidence/fdroid-kotlin-overlay.txt"
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs='-Xmx4500m -XX:+UseG1GC' -Pkotlin.compiler.execution.strategy=in-process \
+            ":app:assembleX86_64${FLAVOR}${BUILD_TYPE}" 2>&1 \
+            | tee "$GITHUB_WORKSPACE/evidence/gradle.txt"
+      - name: Retain the exact reference APK
+        if: ${{ !inputs.reference_run_id }}
+        run: |
+          apk="$(find android -path '*/outputs/apk/*' -name '*.apk' -print -quit)"
+          test -s "$apk"
+          cp "$apk" evidence/Mochy-Android-reference.apk
+          (cd evidence && sha256sum Mochy-Android-reference.apk > Mochy-Android-reference.apk.sha256)
+          printf '%s\n' "$BUILD_TYPE" > evidence/apk-build-type.txt
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.reference_run_id }}
+        with:
+          name: Android-reference-${{ matrix.flavor }}
+          run-id: ${{ inputs.reference_run_id }}
+          github-token: ${{ github.token }}
+          path: previous-reference
+      - name: Check the reused APK and record its run
+        if: ${{ inputs.reference_run_id }}
+        env:
+          PREVIOUS_RUN_ID: ${{ inputs.reference_run_id }}
+        run: |
+          (cd previous-reference && sha256sum -c Mochy-Android-reference.apk.sha256)
+          if [[ -f previous-reference/apk-build-type.txt ]]; then
+            grep -Fx "$BUILD_TYPE" previous-reference/apk-build-type.txt
+          else
+            grep -F "> Task :app:assembleX86_64${FLAVOR}${BUILD_TYPE}" previous-reference/gradle.txt
+          fi
+          cp previous-reference/Mochy-Android-reference.apk* evidence/
+          if [[ -f previous-reference/fdroid-kotlin-overlay.txt ]]; then
+            cp previous-reference/fdroid-kotlin-overlay.txt evidence/
+          fi
+          printf '%s\n' "$BUILD_TYPE" > evidence/apk-build-type.txt
+          printf '%s\n' "$PREVIOUS_RUN_ID" > evidence/apk-origin-run.txt
+      - name: Install and launch the reference app
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mochy-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n mochy-reference -k "$SYSTEM_IMAGE" \
+            -p "$ANDROID_AVD_HOME/mochy-reference.avd" --force 2>&1 | tee evidence/avd.txt
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee evidence/avd-list.txt
+          grep -Fx mochy-reference evidence/avd-list.txt
+          accelerator=off
+          if [[ -e /dev/kvm ]]; then
+            if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+              sudo chown "$(id -u):$(id -g)" /dev/kvm
+            fi
+            accelerator=on
+          fi
+          printf '%s\n' "$accelerator" > evidence/emulator-acceleration.txt
+          "$ANDROID_HOME/emulator/emulator" -avd mochy-reference -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -accel "$accelerator" \
+            > evidence/emulator.txt 2>&1 &
+          package=com.mochyy.mochymusic
+          if [[ "$BUILD_TYPE" == Fast ]]; then package+=.fast; fi
+          timeout 180 adb wait-for-device || { tail -n 60 evidence/emulator.txt; exit 1; }
+          for attempt in {1..60}; do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb install evidence/Mochy-Android-reference.apk | tee evidence/install.txt
+          adb shell screenrecord --time-limit 12 /sdcard/mochy-launch.mp4 > evidence/screenrecord.txt 2>&1 &
+          capture=$!
+          sleep 1
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+            -n "$package/com.mochyy.mochymusic.MainActivity" | tee evidence/launch.txt
+          sleep 6
+          adb exec-out screencap -p > evidence/android-launch.png
+          adb shell uiautomator dump /sdcard/mochy-launch.xml > evidence/uiautomator.txt 2>&1
+          adb pull /sdcard/mochy-launch.xml evidence/android-launch.xml
+          wait "$capture"
+          adb pull /sdcard/mochy-launch.mp4 evidence/android-launch.mp4
+          adb logcat -d -t 200 > evidence/adb-log.txt
+          adb shell dumpsys activity activities > evidence/activity.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-reference-${{ matrix.flavor }}
+          path: evidence/
+          if-no-files-found: error

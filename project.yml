@@ -1,0 +1,52 @@
+name: Mochy
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+targets:
+  Mochy:
+    type: application
+    platform: iOS
+    sources:
+      - path: Mochy
+    info:
+      path: Mochy/Info.plist
+      properties:
+        CFBundleDisplayName: Mochy
+        CFBundleShortVersionString: "0.11.0"
+        CFBundleVersion: "12"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchSplashMark
+          UIImageRespectsSafeAreaInsets: false
+        UIBackgroundModes: [audio]
+        UIAppFonts: [inter_regular.ttf, inter_medium.ttf, inter_semibold.ttf, inter_bold.ttf]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mochyy.mochyios
+            CFBundleURLSchemes: [mochy-ios]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mochyy.mochyios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme:
+      testTargets: [MochyUITests]
+  MochyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Mochy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mochyy.mochyios.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Mochy
