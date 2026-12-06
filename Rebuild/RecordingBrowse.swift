@@ -1,0 +1,463 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct RecordingSearch: View {
+    @EnvironmentObject private var library: Library
+    @State private var query = ""
+    @State private var submitted = ""
+    @State private var filter = CatalogFilter.all
+    @State private var suggestions: [String] = []
+    @State private var results: [CatalogEntry] = []
+    @State private var moods: [CatalogMood] = []
+    @State private var busy = false
+    @State private var failed = false
+    @FocusState private var focused: Bool
+    var openProfile: () -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 15) {
+                RecordingHeader(title: "Search", openProfile: openProfile)
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass")
+                    TextField("search for tracks, albums, lyrics…", text: $query)
+                        .accessibilityIdentifier("rebuild-search")
+                        .focused($focused).submitLabel(.search).onSubmit { submit(query) }
+                    if !query.isEmpty {
+                        Button { query = ""; submitted = ""; results = [] } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }.accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 13).frame(height: 44).recordingPanel(radius: 22)
+                if focused && !suggestions.isEmpty {
+                    ForEach(suggestions, id: \.self) { title in
+                        Button { submit(title) } label: {
+                            Label(title, systemImage: "magnifyingglass").frame(maxWidth: .infinity, alignment: .leading)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if submitted.isEmpty {
+                    if let history = library.data.recentSearches, !history.isEmpty {
+                        Text("Search history").font(.headline)
+                        ForEach(history.prefix(5), id: \.self) { term in
+                            Button { submit(term) } label: { Label(term, systemImage: "clock") }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    ForEach(moodGroups, id: \.self) { group in
+                        Text(group).font(.headline)
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+                            ForEach(moods.filter { $0.group == group }) { mood in
+                                NavigationLink { RecordingCollection(collection: mood.collection) } label: { moodCell(mood) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 7) {
+                            ForEach(CatalogFilter.allCases) { item in
+                                Button(item.rawValue) { filter = item }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .padding(.horizontal, 13).frame(height: 33)
+                                    .background(.white.opacity(item == filter ? 0.23 : 0.08), in: Capsule())
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }.scrollIndicators(.hidden)
+                    if busy { ProgressView().padding(.vertical, 23) }
+                    else if results.isEmpty { Text(failed ? "Couldn’t load results" : "No results").foregroundStyle(.secondary) }
+                    ForEach(results) { entry in RecordingEntryRow(entry: entry) }
+                }
+            }.padding(.horizontal, 23).padding(.top, 5)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .accessibilityIdentifier("rebuild-search-screen")
+        .task { if moods.isEmpty { moods = (try? await Catalog.moods()) ?? [] } }
+        .task(id: query) {
+            suggestions = []
+            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard term.count > 1, term != submitted else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                let incoming = try await Catalog.suggestions(for: term)
+                guard !Task.isCancelled else { return }
+                var seen = Set<String>()
+                suggestions = Array(incoming.queries.filter { seen.insert($0).inserted }.prefix(6))
+            } catch { }
+        }
+        .task(id: submitted + ":" + filter.rawValue) {
+            guard !submitted.isEmpty else { return }
+            busy = true
+            failed = false
+            do {
+                let entries = try await Catalog.find(submitted, filter: filter)
+                guard !Task.isCancelled else { return }
+                results = entries
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+                results = []
+            }
+            busy = false
+        }
+    }
+
+    private var moodGroups: [String] {
+        var unique = Set<String>()
+        return moods.map(\.group).filter { unique.insert($0).inserted }
+    }
+
+    private func submit(_ value: String) {
+        let term = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        query = term
+        submitted = term
+        filter = .all
+        focused = false
+        library.change {
+            let previous = ($0.recentSearches ?? []).filter { $0.caseInsensitiveCompare(term) != .orderedSame }
+            $0.recentSearches = [term] + Array(previous.prefix(19))
+        }
+    }
+
+    private func moodCell(_ mood: CatalogMood) -> some View {
+        let color = Color(red: Double((mood.color >> 16) & 255) / 255,
+                          green: Double((mood.color >> 8) & 255) / 255,
+                          blue: Double(mood.color & 255) / 255)
+        return ZStack(alignment: .leading) {
+            LinearGradient(colors: [color.opacity(0.64), color.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.48)).frame(width: 49, height: 44)
+                .rotationEffect(.degrees(21)).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 12)
+            Text(mood.collection.title).font(.system(size: 14, weight: .semibold))
+                .lineLimit(2).padding(.leading, 12).padding(.trailing, 44)
+        }.frame(height: 65).clipShape(.rect(cornerRadius: 12))
+    }
+}
+
+struct RecordingLibrary: View {
+    @EnvironmentObject private var library: Library
+    @State private var query = ""
+    @State private var importing = false
+    @State private var naming = false
+    @State private var name = ""
+    @State private var error: String?
+    var openProfile: () -> Void
+
+    private var songs: [Track] {
+        var seen = Set<String>()
+        return (library.data.saved + library.data.liked + library.data.playlists.flatMap(\.tracks))
+            .compactMap { seen.insert($0).inserted ? library.data.tracks[$0] : nil }
+    }
+    private var liked: [Track] { library.data.liked.compactMap { library.data.tracks[$0] } }
+    private var imported: [Track] { songs.filter { $0.source == .local } }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 11) {
+                RecordingHeader(title: "Library", openProfile: openProfile)
+                TextField("Search your library", text: $query)
+                    .padding(.horizontal, 14).frame(height: 42).recordingPanel(radius: 21)
+                    .accessibilityIdentifier("rebuild-library-search")
+                if query.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 6) {
+                            NavigationLink("All") { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
+                            NavigationLink("Local & downloaded") {
+                                RecordingTrackList(title: "Local & downloaded", tracks: songs.filter {
+                                    $0.source == .local || library.data.downloads[$0.id] != nil
+                                })
+                            }
+                            NavigationLink("History") {
+                                RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
+                            }
+                            NavigationLink("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
+                        }.buttonStyle(.bordered).font(.system(size: 12, weight: .semibold))
+                    }.scrollIndicators(.hidden)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+                        tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
+                        tile("Playlists", library.data.playlists.count, nil) { playlistList }
+                        tile("Albums", Set(songs.compactMap(\.album)).count, songs.first) {
+                            RecordingGroupList(title: "Albums", groups: Dictionary(grouping: songs.filter { $0.album != nil }, by: { $0.album ?? "" }))
+                        }
+                        tile("Artists", Set(songs.map(\.artist).filter { !$0.isEmpty }).count, songs.last) {
+                            RecordingGroupList(title: "Artists", groups: Dictionary(grouping: songs.filter { !$0.artist.isEmpty }, by: \.artist))
+                        }
+                    }
+                    tile("Recently added", songs.count, songs.first) { RecordingTrackList(title: "Recently added", tracks: songs) }
+                    tile("Liked", liked.count, liked.first) { RecordingTrackList(title: "Liked", tracks: liked) }
+                    HStack {
+                        Button("Import files", systemImage: "square.and.arrow.down") { importing = true }
+                        Spacer()
+                        Button("New playlist", systemImage: "plus") { name = ""; naming = true }
+                    }.font(.system(size: 14, weight: .semibold)).padding(.vertical, 10)
+                } else {
+                    ForEach(songs.filter { ("\($0.title) \($0.artist)").localizedCaseInsensitiveContains(query) }) {
+                        RecordingTrackRow(track: $0)
+                    }
+                }
+            }.padding(.horizontal, 23).padding(.top, 5)
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .commaSeparatedText], allowsMultipleSelection: true) { result in
+            Task {
+                do { for file in try result.get() { try await library.importDocument(file) } }
+                catch { self.error = error.localizedDescription }
+            }
+        }
+        .alert("New playlist", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Create") {
+                if let value = name.nonEmpty {
+                    library.change { $0.playlists.append(Playlist(name: value)) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Import failed", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    private var sortedSongs: [Track] {
+        songs.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    private var playlistList: some View {
+        List(library.data.playlists) { item in
+            NavigationLink(item.name) {
+                RecordingTrackList(title: item.name, tracks: item.tracks.compactMap { library.data.tracks[$0] })
+            }
+        }
+        .navigationTitle("Playlists")
+        .toolbar { Button("New playlist") { name = ""; naming = true } }
+    }
+
+    private func tile<Destination: View>(_ title: String, _ count: Int, _ cover: Track?,
+        @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink(destination: destination) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Text(count.formatted()).font(.system(size: 27, weight: .bold)).foregroundStyle(.white.opacity(0.57))
+                }
+                Spacer()
+                if let cover {
+                    RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180)
+                        .frame(width: 54, height: 36).clipShape(.rect(cornerRadius: 7))
+                }
+            }.padding(11).frame(maxWidth: .infinity, minHeight: 74, alignment: .leading).recordingPanel(radius: 14)
+        }.buttonStyle(.plain)
+    }
+}
+
+struct RecordingGroupList: View {
+    let title: String
+    let groups: [String: [Track]]
+    var body: some View {
+        List(groups.keys.sorted(), id: \.self) { name in
+            NavigationLink(name) { RecordingTrackList(title: name, tracks: groups[name] ?? []) }
+        }.navigationTitle(title)
+    }
+}
+
+struct RecordingTrackList: View {
+    @EnvironmentObject private var player: Player
+    let title: String
+    let tracks: [Track]
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 9) {
+                Text("\(tracks.count) songs").foregroundStyle(.secondary)
+                if let first = tracks.first {
+                    HStack {
+                        Button("Play", systemImage: "play.fill") { player.start(first, in: tracks) }
+                        Button("Shuffle", systemImage: "shuffle") {
+                            let shuffled = tracks.shuffled()
+                            if let first = shuffled.first { player.start(first, in: shuffled) }
+                        }
+                    }.buttonStyle(.bordered)
+                }
+                ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in RecordingTrackRow(track: track, context: tracks) }
+            }.padding(21)
+        }.navigationTitle(title)
+    }
+}
+
+struct RecordingTrackRow: View {
+    @EnvironmentObject private var player: Player
+    @EnvironmentObject private var library: Library
+    let track: Track
+    var context: [Track] = []
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button {
+                if context.isEmpty { player.startRadio(track) }
+                else { player.start(track, in: context) }
+            } label: { RecordingTrackLabel(track: track) }.buttonStyle(.plain)
+            Menu {
+                Button("Play next") { player.append(track, next: true) }
+                Button("Add to queue") { player.append(track) }
+                Button(library.data.liked.contains(track.id) ? "Unlike" : "Like") { library.change { $0.like(track) } }
+                Button("Save to library") { library.change { $0.save(track) } }
+                if !library.data.playlists.isEmpty {
+                    Menu("Add to playlist") {
+                        ForEach(library.data.playlists) { playlist in
+                            Button(playlist.name) {
+                                library.change {
+                                    guard let index = $0.playlists.firstIndex(where: { $0.id == playlist.id }),
+                                          !$0.playlists[index].tracks.contains(track.id) else { return }
+                                    $0.tracks[track.id] = track
+                                    $0.playlists[index].tracks.append(track.id)
+                                }
+                            }
+                        }
+                    }
+                }
+                if library.data.downloads[track.id] != nil {
+                    Button("Remove download", role: .destructive) { library.removeDownload(track) }
+                } else if track.source != .local {
+                    Button("Download") {
+                        Task {
+                            do { try await library.download(track) }
+                            catch { library.error = error.localizedDescription }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
+                    .frame(width: 29, height: 29).background(.white.opacity(0.1), in: Circle())
+            }.accessibilityLabel("Options for " + track.title)
+        }
+    }
+}
+
+struct RecordingTrackLabel: View {
+    let track: Track
+
+    var body: some View {
+        HStack(spacing: 9) {
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180)
+                .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }.contentShape(Rectangle())
+    }
+}
+
+struct RecordingEntryAction<Label: View>: View {
+    let entry: CatalogEntry
+    @ViewBuilder var label: () -> Label
+
+    @EnvironmentObject private var player: Player
+
+    var body: some View {
+        switch entry {
+        case .track(let track):
+            Button { player.startRadio(track) } label: { label() }.buttonStyle(.plain)
+        case .collection(let collection):
+            NavigationLink { RecordingCollection(collection: collection) } label: { label() }.buttonStyle(.plain)
+        }
+    }
+}
+
+struct RecordingEntryRow: View {
+    let entry: CatalogEntry
+    var body: some View {
+        if let track = entry.track { RecordingTrackRow(track: track) }
+        else {
+            RecordingEntryAction(entry: entry) {
+                HStack(spacing: 10) {
+                    RecordingArt(url: entry.artwork, pixels: 190)
+                        .frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(entry.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+            }
+        }
+    }
+}
+
+struct RecordingEntries: View {
+    let title: String
+    let entries: [CatalogEntry]
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 9) {
+                ForEach(entries) { RecordingEntryRow(entry: $0) }
+            }.padding(23)
+        }.navigationTitle(title)
+    }
+}
+
+struct RecordingCollection: View {
+    let collection: CatalogCollection
+    @State private var data: CatalogPage?
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let data {
+                    if data.entries.isEmpty && data.sections.isEmpty { Text("Nothing to show here") }
+                    ForEach(data.entries) { RecordingEntryRow(entry: $0) }
+                    if data.entries.isEmpty {
+                        ForEach(data.sections) { RecordingRail(title: $0.title, entries: $0.entries) }
+                    }
+                } else if let error { Text(error).foregroundStyle(.secondary) }
+                else { ProgressView() }
+            }.padding(23)
+        }.navigationTitle(collection.title)
+        .task {
+            do { data = try await Catalog.browsePage(collection) }
+            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+    }
+}
+
+struct RecordingProfile: View {
+    @EnvironmentObject private var player: Player
+    @EnvironmentObject private var library: Library
+    @AppStorage("username") private var username = ""
+    @State private var editing = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 15) {
+                RecordingHeader(title: "Settings")
+                Button { editing = true } label: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Hello again, \(username.nonEmpty ?? "Listener")!")
+                            .font(.system(size: 24, weight: .bold)).tracking(-0.8)
+                        Label(username.nonEmpty ?? "Edit profile", systemImage: "person.crop.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel()
+                }.buttonStyle(.plain)
+                let total = Int(library.data.listeningSeconds ?? 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(total / 3600) h \(total / 60 % 60) m")
+                        .font(.system(size: 29, weight: .bold)).monospacedDigit()
+                    Text("Total listening time").font(.footnote).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel()
+                Toggle("Autoplay", isOn: $player.autoplay).padding(15).recordingPanel()
+                Toggle("Shuffle", isOn: $player.shuffle).padding(15).recordingPanel()
+                NavigationLink { RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] }) } label: {
+                    Label("History", systemImage: "clock").frame(maxWidth: .infinity, alignment: .leading).padding(15).recordingPanel()
+                }.buttonStyle(.plain)
+                Link("Mochy Music source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
+                    .font(.footnote).foregroundStyle(.secondary)
+            }.padding(.horizontal, 23).padding(.top, 5)
+        }
+        .alert("Edit profile", isPresented: $editing) {
+            TextField("Display name", text: $username)
+            Button("Done") {}
+        }
+    }
+}

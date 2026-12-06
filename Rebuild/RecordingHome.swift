@@ -1,0 +1,352 @@
+import SwiftUI
+
+struct RecordingHome: View {
+    private enum Feed: CaseIterable, Sendable { case home, explore, genres }
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var online: [CatalogShelf] = []
+    @State private var explore: [CatalogShelf] = []
+    @State private var genres: [CatalogShelf] = []
+    @State private var loading = true
+    @State private var page: String?
+    @State private var scrolled = false
+    @State private var rollTask: Task<Void, Never>?
+    @State private var rollIndex = 0
+    let openProfile: () -> Void
+
+    private var history: [Track] {
+        var unique = Set<String>()
+        return library.data.history.compactMap { item in
+            guard unique.insert(item.trackID).inserted else { return nil }
+            return library.data.tracks[item.trackID]
+        }
+    }
+    private var shelves: [CatalogShelf] { online.isEmpty ? explore : online }
+    private var catalogPicks: [CatalogEntry] {
+        var seen = Set<String>()
+        return (shelves + genres).flatMap { $0.entries.prefix(3) }.filter { seen.insert($0.id).inserted }
+    }
+    private var rollPool: [Track] {
+        var seen = Set<String>()
+        return (history + catalogPicks.compactMap(\.track)).filter { seen.insert($0.id).inserted }
+    }
+    private var slides: [CatalogEntry] {
+        let resumed = player.track.map { [CatalogEntry.track($0)] } ?? []
+        var seen = Set<String>()
+        return Array((resumed + catalogPicks).filter { seen.insert($0.id).inserted }.prefix(8))
+    }
+
+    var body: some View {
+        GeometryReader { viewport in
+            let heroHeight = max(380, viewport.size.height * 0.70)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 23) {
+                    hero(height: heroHeight)
+                        .background {
+                            GeometryReader { geometry in
+                                let covered = geometry.frame(in: .named("recording-home")).minY < -(heroHeight * 0.5)
+                                Color.clear.onChange(of: covered, initial: true) { _, value in
+                                    withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.6)) {
+                                        scrolled = value
+                                    }
+                                }
+                            }
+                        }
+                    if !history.isEmpty {
+                        RecordingRail(title: "Recently Played", entries: history.prefix(8).map(CatalogEntry.track))
+                    }
+                    let ranked = library.data.rankedHomeTracks()
+                    if !ranked.isEmpty { rankRail(ranked, width: viewport.size.width) }
+                    ForEach(Array(shelves.prefix(6).enumerated()), id: \.offset) { _, shelf in
+                        RecordingRail(title: shelf.title, entries: shelf.entries)
+                    }
+                    ForEach(Array(genres.enumerated()), id: \.offset) { _, shelf in
+                        RecordingRail(title: shelf.title, entries: shelf.entries)
+                    }
+                }
+                .padding(.bottom, 14)
+            }
+            .scrollIndicators(.hidden)
+            .coordinateSpace(name: "recording-home")
+            .overlay(alignment: .top) { header }
+        }
+        .accessibilityIdentifier("rebuild-home")
+        .task { await reload() }
+        .refreshable { await reload() }
+        .onDisappear { rollTask?.cancel(); rollTask = nil }
+        .task(id: slides.map(\.id).joined(separator: "|")) {
+            guard !reduceMotion else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
+                var ids = slides.map(\.id)
+                if rollPool.count >= 5 { ids.insert("gacha", at: min(1, ids.count)) }
+                guard ids.count > 1, !scrolled, rollTask == nil else { continue }
+                let current = page.flatMap { ids.firstIndex(of: $0) } ?? 0
+                withAnimation(.timingCurve(0.32, 0, 0.15, 1, duration: 1.15)) {
+                    page = ids[(current + 1) % ids.count]
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            ZStack(alignment: .leading) {
+                Image(systemName: "music.note").font(.system(size: 25, weight: .bold))
+                    .opacity(scrolled ? 0 : 1)
+                    .blur(radius: scrolled ? 9 : 0)
+                    .accessibilityHidden(true)
+                Text("Home").font(.system(size: 31, weight: .bold)).tracking(-1.3)
+                    .opacity(scrolled ? 1 : 0)
+                    .blur(radius: scrolled ? 0 : 9)
+                    .accessibilityHidden(!scrolled)
+            }
+            Spacer()
+            Button(action: openProfile) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 44, height: 42)
+            }.buttonStyle(.plain).accessibilityLabel("Open profile")
+        }
+        .padding(.horizontal, 24).padding(.vertical, 8)
+        .background {
+            if scrolled {
+                Rectangle().fill(.ultraThinMaterial).overlay(.black.opacity(0.68))
+                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hero(height: CGFloat) -> some View {
+        if !slides.isEmpty {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    if let first = slides.first {
+                        pageFor(first).containerRelativeFrame(.horizontal).id(first.id)
+                    }
+                    if rollPool.count >= 5 {
+                        gacha.containerRelativeFrame(.horizontal).id("gacha")
+                    }
+                    ForEach(slides.dropFirst()) { entry in
+                        pageFor(entry).containerRelativeFrame(.horizontal).id(entry.id)
+                    }
+                }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .scrollIndicators(.hidden)
+            .frame(height: height)
+        } else {
+            LinearGradient(colors: [Color(white: 0.09), .black], startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        if loading {
+                            RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.19)).frame(width: 84, height: 14)
+                            RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.19)).frame(width: 215, height: 26)
+                            Capsule().fill(.white.opacity(0.19)).frame(width: 64, height: 30)
+                        } else {
+                            Text("Nothing here yet").font(.system(size: 15, weight: .semibold))
+                            Text("Play something and it shows up here")
+                                .font(.system(size: 24, weight: .bold)).tracking(-0.9)
+                        }
+                    }
+                    .padding(.horizontal, 31).padding(.bottom, 33)
+                    .accessibilityLabel(loading ? "Loading Home" : "Nothing here yet")
+                }
+                .frame(height: height)
+        }
+    }
+
+    private func pageFor(_ entry: CatalogEntry) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 1200)
+                .overlay {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.32),
+                                           .init(color: .black.opacity(0.45), location: 0.71), .init(color: .black, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            VStack(alignment: .leading, spacing: 6) {
+                if entry.id == player.track?.id {
+                    Text(player.playing ? "Now playing" : "Continue")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(0.73))
+                }
+                Text(entry.title).font(.system(size: 25, weight: .bold)).tracking(-0.9).lineLimit(3)
+                if entry.id == player.track?.id {
+                    Button { player.toggle() } label: {
+                        heroPill(player.playing ? "Pause" : "Play", icon: player.playing ? "pause.fill" : "play.fill")
+                    }.buttonStyle(.plain)
+                } else {
+                    RecordingEntryAction(entry: entry) {
+                        heroPill(entry.track == nil ? "View" : "Play", icon: entry.track == nil ? "arrow.right" : "play.fill")
+                    }
+                }
+            }.padding(.horizontal, 31).padding(.bottom, 32)
+        }
+        .clipped()
+    }
+
+    private var gacha: some View {
+        GeometryReader { geometry in
+            let items = rollPool
+            let safeIndex = items.isEmpty ? 0 : rollIndex % items.count
+            let current = items.indices.contains(safeIndex) ? items[safeIndex] : nil
+            ZStack(alignment: .bottomLeading) {
+                RecordingArt(url: current?.artwork, pixels: 270).scaleEffect(1.22).blur(radius: 35)
+                    .overlay { LinearGradient(colors: [.black.opacity(0.2), .clear, .black], startPoint: .top, endPoint: .bottom) }
+                HStack(spacing: 12) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 76, weight: .black))
+                        .foregroundStyle(.pink.opacity(0.82))
+                        .frame(maxWidth: .infinity)
+                    VStack(spacing: 12) {
+                        ForEach([-1, 0, 1], id: \.self) { step in
+                            if !items.isEmpty {
+                                let item = items[(safeIndex + step + items.count) % items.count]
+                                RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560)
+                                    .frame(width: geometry.size.width * 0.50, height: geometry.size.width * 0.50)
+                                    .clipShape(.rect(cornerRadius: 26))
+                                    .opacity(step == 0 ? 1 : 0.46)
+                            }
+                        }
+                    }
+                    .frame(height: geometry.size.height * 0.86)
+                }.frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("Random plays").font(.system(size: 25, weight: .bold)).tracking(-0.9)
+                    Button { roll(items) } label: {
+                        heroPill(rollTask == nil ? "roll!!" : "rolling!", icon: "dice.fill")
+                    }.buttonStyle(.plain).disabled(rollTask != nil)
+                }
+                .padding(.leading, 31).padding(.bottom, 32)
+            }.clipped()
+        }
+        .accessibilityIdentifier("gacha")
+    }
+
+    private func roll(_ pool: [Track]) {
+        guard !pool.isEmpty, rollTask == nil else { return }
+        let poolIDs = pool.map(\.id)
+        let chosen = (pool.filter { $0.id != player.track?.id }.randomElement() ?? pool[0]).id
+        rollTask = Task {
+            defer { rollTask = nil }
+            if !reduceMotion {
+                for frame in 0..<25 {
+                    do { try await Task.sleep(for: .milliseconds(62 + frame * 7)) } catch { return }
+                    withAnimation(.easeOut(duration: 0.2)) { rollIndex += 1 }
+                }
+            }
+            guard !Task.isCancelled, let item = pool.first(where: { $0.id == chosen }) else { return }
+            let current = rollPool.map(\.id)
+            rollIndex = current.firstIndex(of: chosen) ?? poolIDs.firstIndex(of: chosen) ?? 0
+            player.startRadio(item)
+        }
+    }
+
+    private func rankRail(_ rank: [Track], width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NavigationLink { RecordingTrackList(title: "Most Played", tracks: rank) } label: {
+                RecordingSectionLabel(title: "Most Played")
+            }.buttonStyle(.plain).padding(.horizontal, 23)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 28) {
+                    ForEach(Array(stride(from: 0, to: rank.count, by: 3)), id: \.self) { start in
+                        VStack(spacing: 2) {
+                            ForEach(start..<min(start + 3, rank.count), id: \.self) { index in
+                                HStack(spacing: 9) {
+                                    Text((index + 1).formatted()).font(.system(size: 20, weight: .bold))
+                                        .frame(width: 27, alignment: .leading)
+                                    RecordingTrackRow(track: rank[index], context: rank)
+                                }
+                            }
+                        }.frame(width: width * 0.76)
+                    }
+                }.scrollTargetLayout().padding(.horizontal, 23)
+            }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+        }
+    }
+
+    private func reload() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["MOCHY_REBUILD_FIXTURE"] == "1" {
+            let entry = CatalogCollection(id: "test-collection", title: "Release picks", detail: "",
+                                          filter: .albums, artwork: nil)
+            online = [CatalogShelf(id: 0, title: "New music", entries: [.collection(entry)])]
+            loading = false
+            return
+        }
+        #endif
+        await withTaskGroup(of: (Feed, [CatalogShelf]).self) { group in
+            for source in Feed.allCases {
+                group.addTask {
+                    let data: [CatalogShelf]?
+                    if source == .genres { data = try? await Catalog.discoveryGenres() }
+                    else { data = try? await Catalog.discovery(explore: source == .explore) }
+                    return (source, data ?? [])
+                }
+            }
+            for await (source, items) in group {
+                guard !Task.isCancelled, !items.isEmpty else { continue }
+                switch source {
+                case .home: online = items
+                case .explore: explore = items
+                case .genres: genres = items
+                }
+            }
+        }
+        if !Task.isCancelled { loading = false }
+    }
+
+    private func heroPill(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon).font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.black.opacity(0.84))
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(.white.opacity(0.76), in: Capsule())
+    }
+}
+
+struct RecordingSectionLabel: View {
+    let title: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.system(size: 16, weight: .semibold))
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.53))
+        }
+    }
+}
+
+struct RecordingRail: View {
+    let title: String
+    let entries: [CatalogEntry]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NavigationLink {
+                RecordingEntries(title: title, entries: entries)
+            } label: {
+                RecordingSectionLabel(title: title)
+            }.buttonStyle(.plain).padding(.horizontal, 23)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 13) {
+                    ForEach(entries.prefix(15)) { entry in
+                        RecordingEntryAction(entry: entry) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename)
+                                    .frame(width: 128, height: 128)
+                                    .clipShape(.rect(cornerRadius: 22))
+                                Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Text(entry.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.53)).lineLimit(1)
+                            }.frame(width: 128, alignment: .leading)
+                        }
+                    }
+                }.padding(.horizontal, 23)
+            }.scrollIndicators(.hidden)
+        }
+    }
+}

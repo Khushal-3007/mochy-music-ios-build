@@ -11,7 +11,16 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Mochy
+      - path: Mochy/CaptionAligner.swift
+      - path: Mochy/Catalog.swift
+      - path: Mochy/Library.swift
+      - path: Mochy/Models.swift
+      - path: Mochy/Player.swift
+      - path: Mochy/PlaylistCSV.swift
+      - path: Mochy/SleepTimer.swift
+      - path: Mochy/SongVideoMap.swift
+      - path: Mochy/Assets.xcassets
+      - path: Rebuild
     info:
       path: Mochy/Info.plist
       properties:
@@ -24,7 +33,7 @@ targets:
           UIImageName: LaunchSplashMark
           UIImageRespectsSafeAreaInsets: false
         UIBackgroundModes: [audio]
-        UIAppFonts: [inter_regular.ttf, inter_medium.ttf, inter_semibold.ttf, inter_bold.ttf]
+
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
