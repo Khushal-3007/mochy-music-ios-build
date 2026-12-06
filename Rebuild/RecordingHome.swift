@@ -173,43 +173,63 @@ struct RecordingHome: View {
     private func recapHero(_ data: RecordingRecapData) -> some View {
         GeometryReader { frame in
             ZStack(alignment: .bottomLeading) {
-                if let primary = data.tracks.first {
-                    RecordingArt(url: primary.artwork, fileName: primary.filename, pixels: 270)
-                        .scaleEffect(1.25).blur(radius: 42)
-                }
-                LinearGradient(colors: [.black.opacity(0.32), .black.opacity(0.12), .black],
-                               startPoint: .top, endPoint: .bottom)
-                Text(String(data.title.suffix(2)))
-                    .font(.system(size: frame.size.width * 0.56, weight: .black))
-                    .tracking(-14)
-                    .foregroundStyle(.white.opacity(0.21))
-                    .offset(x: -9, y: -frame.size.height * 0.37)
-                    .accessibilityHidden(true)
-                ZStack(alignment: .trailing) {
-                    ForEach(Array(data.tracks.prefix(3).reversed().enumerated()), id: .element.id) { rank, track in
-                        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700)
-                            .frame(width: frame.size.width * 0.53, height: frame.size.width * 0.50)
-                            .clipShape(.rect(cornerRadius: 22))
-                            .offset(x: CGFloat(rank * 7), y: CGFloat(20 * rank))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .offset(y: frame.size.height * 0.04)
-                .mask {
-                    LinearGradient(colors: [.white, .white, .clear], startPoint: .top, endPoint: .bottom)
-                }
-                VStack(alignment: .leading, spacing: 7) {
-                    Text("Your yearly\nrewrap is here")
-                        .font(.system(size: 26, weight: .bold)).tracking(-0.95)
-                    HStack(spacing: 8) {
-                        Button { recapOpen = true } label: { heroPill("View", icon: "arrow.right") }
-                        ShareLink(item: data.summary) { heroPill("Share", icon: "square.and.arrow.up") }
-                    }.buttonStyle(.plain)
-                }.padding(.leading, 31).padding(.bottom, 32)
-            }
-            .clipped()
+                recapBackdrop(data.tracks.first)
+                recapYear(data.title, size: frame.size)
+                recapCovers(data.tracks, size: frame.size)
+                recapActions(data.summary)
+            }.clipped()
         }
     }
+
+    private func recapBackdrop(_ primary: Track?) -> some View {
+        ZStack {
+            if let primary {
+                RecordingArt(url: primary.artwork, fileName: primary.filename, pixels: 270)
+                    .scaleEffect(1.25).blur(radius: 42)
+            }
+            LinearGradient(colors: [Color.black.opacity(0.32), Color.black.opacity(0.12), Color.black],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private func recapYear(_ year: String, size: CGSize) -> some View {
+        Text(String(year.suffix(2)))
+            .font(.system(size: size.width * 0.56, weight: .black))
+            .tracking(-14)
+            .foregroundStyle(Color.white.opacity(0.21))
+            .offset(x: -9, y: -size.height * 0.37)
+            .accessibilityHidden(true)
+    }
+
+    private func recapCovers(_ tracks: [Track], size: CGSize) -> some View {
+        let cards: [Track] = Array(tracks.prefix(3).reversed())
+        return ZStack(alignment: .trailing) {
+            ForEach(cards.indices, id: \.self) { rank in
+                let track = cards[rank]
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700)
+                    .frame(width: size.width * 0.53, height: size.width * 0.50)
+                    .clipShape(.rect(cornerRadius: 22))
+                    .offset(x: CGFloat(rank) * 7, y: CGFloat(rank) * 20)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .offset(y: size.height * 0.04)
+        .mask { LinearGradient(colors: [Color.white, Color.white, Color.clear], startPoint: .top, endPoint: .bottom) }
+    }
+
+    private func recapActions(_ summary: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Your yearly\nrewrap is here")
+                .font(.system(size: 26, weight: .bold)).tracking(-0.95)
+            HStack(spacing: 8) {
+                Button { recapOpen = true } label: { heroPill("View", icon: "arrow.right") }
+                    .buttonStyle(.plain)
+                ShareLink(item: summary) { heroPill("Share", icon: "square.and.arrow.up") }
+                    .buttonStyle(.plain)
+            }
+        }.padding(.leading, 31).padding(.bottom, 32)
+    }
+
 
     private func pageFor(_ entry: CatalogEntry) -> some View {
         ZStack(alignment: .bottomLeading) {

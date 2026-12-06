@@ -33,6 +33,34 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testLocalPlaybackLyricsAndQueue() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] = "1"
+        app.launch()
+
+        let open = app.buttons["Open player"]
+        XCTAssertTrue(open.waitForExistence(timeout: 12))
+        open.tap()
+        let track = app.staticTexts["rebuild-track-title"]
+        XCTAssertTrue(track.waitForExistence(timeout: 8))
+        XCTAssertEqual(track.label, "Fixture first")
+        let pause = app.buttons["Pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 8))
+        pause.tap()
+        capture("Rebuilt player", app)
+        app.buttons["Lyrics"].tap()
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "First synchronized line")).firstMatch.waitForExistence(timeout: 5))
+        capture("Rebuilt timed lyrics", app)
+        app.buttons["Back to cover"].tap()
+        app.buttons["Queue"].tap()
+        XCTAssertTrue(app.staticTexts["Fixture next"].waitForExistence(timeout: 5))
+        app.staticTexts["Fixture next"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertEqual(track.label, "Fixture next")
+    }
+
+    @MainActor
     private func capture(_ name: String, _ app: XCUIApplication) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = name

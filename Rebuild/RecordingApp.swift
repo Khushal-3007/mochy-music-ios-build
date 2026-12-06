@@ -49,9 +49,9 @@ struct RecordingShell: View {
     @Namespace private var tabMotion
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { geometry in
-                ZStack(alignment: .bottom) {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                NavigationStack {
                     Group {
                         switch tab {
                         case .home: RecordingHome(openProfile: { select(.profile) })
@@ -60,30 +60,42 @@ struct RecordingShell: View {
                         case .profile: RecordingProfile()
                         }
                     }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        Color.clear.frame(height: player.track == nil ? 76 : 146)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityHidden(expanded)
-
-                    if !expanded { chrome }
-
-                    if expanded, let track = player.track {
-                        RecordingPlayer(track: track, coverMotion: coverMotion) { setPlayer(false) }
-                            .frame(width: geometry.size.width)
-                            .transition(.opacity)
-                            .zIndex(2)
-                    }
+                    .toolbar(.hidden, for: .navigationBar)
                 }
-                .background(Color.black.ignoresSafeArea())
+                .id(tab)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: player.track == nil ? 76 : 146)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(expanded)
+
+                if !expanded { chrome }
+
+                if expanded, let track = player.track {
+                    RecordingPlayer(track: track, coverMotion: coverMotion) { setPlayer(false) }
+                        .frame(width: geometry.size.width)
+                        .transition(.opacity)
+                        .zIndex(2)
+                }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .background(Color.black.ignoresSafeArea())
         }
         .tint(.white)
+        #if DEBUG
+        .task { await RecordingPlaybackFixture.startIfRequested(library: library, player: player) }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { player.checkpoint() }
         }
         .onOpenURL { url in open(url) }
+        .alert("Mochy Music", isPresented: Binding(
+            get: { player.error != nil || library.error != nil },
+            set: { if !$0 { player.error = nil; library.error = nil } }
+        )) {
+            Button("OK") { player.error = nil; library.error = nil }
+        } message: {
+            Text(player.error ?? library.error ?? "")
+        }
         .alert("Couldn’t open this link", isPresented: Binding(
             get: { linkError != nil }, set: { if !$0 { linkError = nil } }
         )) {
