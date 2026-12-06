@@ -36,6 +36,18 @@ jobs:
           build/model-checks
       - name: Compile the arm64 iPhone target
         run: bash Scripts/build-ipa.sh
+      - name: Verify the device package and bundle corresponding source
+        run: |
+          python3 Scripts/verify-ipa.py build/MochyMusic.ipa
+          git archive --format=zip --prefix=MochyMusic-iOS/ --output=build/MochyMusic-iOS-source.zip "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochyMusic-AltStore-Preview
+          if-no-files-found: error
+          path: |
+            build/MochyMusic.ipa
+            build/MochyMusic.ipa.sha256
+            build/MochyMusic-iOS-source.zip
       - name: Probe the live catalog and streaming audio
         if: always()
         continue-on-error: true
@@ -45,6 +57,7 @@ jobs:
             Checks/LiveCatalog.swift -o build/live-catalog
           build/live-catalog
       - name: Verify launch and library persistence in the iPhone simulator
+        timeout-minutes: 12
         env:
           RECORD_INTERACTIONS: ${{ inputs.record_interactions || false }}
         run: |
@@ -63,7 +76,16 @@ jobs:
             xcrun simctl io "$simulator" recordVideo --codec=h264 --force build/ios-interactions.mp4 \
               > build/ios-recording.log 2>&1 &
             recorder=$!
-            trap 'kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true' EXIT
+            stop_recording() {
+              kill -INT "$recorder" 2>/dev/null || true
+              for attempt in {1..8}; do
+                kill -0 "$recorder" 2>/dev/null || break
+                sleep 1
+              done
+              kill -KILL "$recorder" 2>/dev/null || true
+              wait "$recorder" 2>/dev/null || true
+            }
+            trap stop_recording EXIT
           fi
           xcodebuild -project Mochy.xcodeproj -scheme Mochy \
             -destination "platform=iOS Simulator,id=$simulator" \
@@ -101,15 +123,3 @@ jobs:
             build/ios-interactions.mp4
             build/ios-recording.log
           if-no-files-found: error
-      - name: Verify the device package and bundle corresponding source
-        run: |
-          python3 Scripts/verify-ipa.py build/MochyMusic.ipa
-          git archive --format=zip --prefix=MochyMusic-iOS/ --output=build/MochyMusic-iOS-source.zip "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MochyMusic-AltStore-Preview
-          if-no-files-found: error
-          path: |
-            build/MochyMusic.ipa
-            build/MochyMusic.ipa.sha256
-            build/MochyMusic-iOS-source.zip
