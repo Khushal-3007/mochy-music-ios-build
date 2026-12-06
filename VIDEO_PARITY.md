@@ -66,3 +66,7 @@ The GMS Fast emulator reported `8.5.1 build#1313`, version code `74`. Installed 
 ## Checks outside the recording
 
 First launch with an empty library, file import and export, persisted queue restoration and background audio need independent runs. The recording does not demonstrate the full set of alternate states or arbitrary platform capabilities. Their status remains in `PARITY_CHECKLIST.tsv`. No paired iOS replay of this recording has been completed.
+
+## iOS Home evidence
+
+Public run `47713944223` at `6e532be569e92c7e185763437992363e08116fed` reported six simulator tests and zero failures. The Explore-only test confirms that an independent feed exposes a hero before the other providers resolve. The live probe separately found five populated fresh-genre rails; it also reported a stream failure for Adele's Hello. The screenshot attachment includes offline Home, the controlled Explore fixture, and populated Home with real cover data. The native capture and the Android reference use different library data. The local comparison `outputs/mochy-video-parity/home-review.html` shows the captures together and retains the links to the underlying evidence. [iPhone screenshots](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/47713944223/artifacts/16015206936) [iPhone recording](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/47713944223/artifacts/16014273729)

@@ -363,15 +363,19 @@ struct DiscoveryScreen: View {
         .padding(.top, 14).padding(.bottom, 16)
         .animation(motion.animate(.timingCurve(0.4, 0, 0.2, 1, duration: 0.6)), value: scrolled)
         .background(alignment: .bottom) {
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.9), location: 0),
-                .init(color: .black.opacity(0.6), location: 0.3),
-                .init(color: .black.opacity(0.3), location: 0.6),
-                .init(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            .opacity(Double(heroScrollPercent) / 100)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.black.opacity(0.76))
+                .mask {
+                    LinearGradient(stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.70),
+                        .init(color: .clear, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                }
+                .opacity(Double(heroScrollPercent) / 100)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
         }
     }
 
