@@ -1,17 +1,16 @@
 import SwiftUI
 
 struct RecordingPlayer: View {
-    private enum Style: String, CaseIterable { case flagship = "Flagship", turntable = "Turntable", cover = "Cover" }
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turntableReview = ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
-    @AppStorage("recording.player.layout") private var style = Style.flagship
+    @AppStorage("recording.player.layout") private var style = RecordingPlayerStyle.flagship
     @AppStorage("recording.lyrics.romanizeAsMain") private var romanizeAsMain = true
     @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
     @State private var showingOptions = false
     @State private var showingQueue = false
-    @State private var showingStyles = false
+    @State private var showingStyles = ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1"
     @State private var showingTimer = false
     @State private var timingOffset: Double = 0
     @State private var lyricText = ""
@@ -70,6 +69,27 @@ struct RecordingPlayer: View {
                     }
                 }
                 if showingOptions { options }
+                if showingStyles {
+                    RecordingStyleSelector(
+                        track: track,
+                        currentLyric: activeLyricText,
+                        safeArea: safeArea,
+                        currentStyle: style,
+                        onSelect: { chosen in
+                            style = chosen
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                showingStyles = false
+                            }
+                        },
+                        onClose: {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                                showingStyles = false
+                            }
+                        }
+                    )
+                    .transition(.opacity)
+                    .zIndex(3)
+                }
                 if heart {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 68, weight: .bold)).foregroundStyle(.pink)
@@ -112,7 +132,6 @@ struct RecordingPlayer: View {
             readingLyrics = false
         }
         .sheet(isPresented: $showingQueue) { queue }
-        .sheet(isPresented: $showingStyles) { stylePicker }
         .sheet(isPresented: $showingTimer) { timer }
     }
 
@@ -337,30 +356,6 @@ struct RecordingPlayer: View {
                 }
             }.navigationTitle("Queue")
                 .toolbar { Button("Done") { showingQueue = false } }
-        }.presentationDetents([.medium, .large])
-    }
-
-    private var stylePicker: some View {
-        NavigationStack {
-            ScrollView(.horizontal) {
-                HStack(spacing: 13) {
-                    ForEach(Style.allCases, id: \.self) { choice in
-                        Button {
-                            style = choice
-                            showingStyles = false
-                        } label: {
-                            VStack(spacing: 13) {
-                                Image(systemName: choice == .turntable ? "record.circle.fill" : "music.note")
-                                    .font(.system(size: 60)).frame(width: 190, height: 190)
-                                    .background(.black.opacity(0.18), in: .rect(cornerRadius: 20))
-                                Text(choice.rawValue).font(.headline)
-                                Text(style == choice ? "Selected" : "Set").font(.subheadline)
-                            }.padding(13).recordingPanel()
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(20)
-            }.navigationTitle("Styles")
-                .toolbar { Button("Done") { showingStyles = false } }
         }.presentationDetents([.medium, .large])
     }
 

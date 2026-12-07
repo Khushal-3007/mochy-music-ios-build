@@ -42,7 +42,7 @@ struct RecordingShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = RecordingTab.home
-    @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
+    @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
     @State private var linkError: String?
     @State private var linkTask: Task<Void, Never>?

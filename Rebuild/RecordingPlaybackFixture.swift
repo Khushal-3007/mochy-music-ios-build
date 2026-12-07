@@ -16,7 +16,7 @@ enum RecordingPlaybackFixture {
 
     static func startIfRequested(library: Library, player: Player) async {
         let environment = ProcessInfo.processInfo.environment
-        let lyricsReview = environment["MOCHY_LYRICS_REVIEW"] == "1" || environment["MOCHY_TURNTABLE_REVIEW"] == "1"
+        let lyricsReview = environment["MOCHY_LYRICS_REVIEW"] == "1" || environment["MOCHY_TURNTABLE_REVIEW"] == "1" || environment["MOCHY_STYLES_REVIEW"] == "1"
         let playbackFixture = environment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] == "1"
         guard lyricsReview || playbackFixture else { return }
         if lyricsReview, player.track?.title == "Zinda" { return }
