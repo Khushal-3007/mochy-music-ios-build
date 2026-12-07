@@ -76,6 +76,7 @@ final class MochyUITests: XCTestCase {
     @MainActor
     func testLyricsPageReview() {
         let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
         app.launchEnvironment["MOCHY_LYRICS_REVIEW"] = "1"
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 90))

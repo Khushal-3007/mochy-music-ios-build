@@ -232,7 +232,8 @@ struct RecordingLyricsPage: View {
         }
         .frame(width: 3)
         .padding(.trailing, 5)
-        .padding(.vertical, 8)
+        .padding(.top, 8)
+        .padding(.bottom, controlsHidden ? 24 : 240)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

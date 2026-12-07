@@ -29,13 +29,13 @@ enum RecordingPlaybackFixture {
             }) ?? references?.compactMap(\.track).first(where: { $0.artwork != nil })
 
             if lyricsReview {
-                var first = try await createRecording("Zinda", frequency: 220, durationSeconds: 210, sampleRate: 8_000, library: library)
+                var first = try await createRecording("Zinda", frequency: 220, durationSeconds: 28, sampleRate: 16_000, library: library)
                 first.title = "Zinda"
                 first.artist = "Shankar Ehsaan Loy, Siddharth Mahadevan"
                 first.duration = 210
                 first.artwork = reference?.artwork
 
-                var second = try await createRecording("Bhaag Milkha Bhaag (Rock Version)", frequency: 330, durationSeconds: 210, sampleRate: 8_000, library: library)
+                var second = try await createRecording("Bhaag Milkha Bhaag (Rock Version)", frequency: 330, durationSeconds: 28, sampleRate: 16_000, library: library)
                 second.title = "Bhaag Milkha Bhaag (Rock Version)"
                 second.artist = "Shankar - Ehsaan - Loy"
                 second.duration = 210
