@@ -43,46 +43,50 @@ struct RecordingShell: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = RecordingTab.home
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
+    @State private var safeInsets = EdgeInsets()
     @State private var linkError: String?
     @State private var linkTask: Task<Void, Never>?
     @Namespace private var coverMotion
     @Namespace private var tabMotion
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .bottom) {
-                NavigationStack {
-                    Group {
-                        switch tab {
-                        case .home: RecordingHome(openProfile: { select(.profile) })
-                        case .search: RecordingSearch(openProfile: { select(.profile) })
-                        case .library: RecordingLibrary(openProfile: { select(.profile) })
-                        case .profile: RecordingProfile()
-                        }
+        ZStack(alignment: .bottom) {
+            NavigationStack {
+                Group {
+                    switch tab {
+                    case .home: RecordingHome(openProfile: { select(.profile) })
+                    case .search: RecordingSearch(openProfile: { select(.profile) })
+                    case .library: RecordingLibrary(openProfile: { select(.profile) })
+                    case .profile: RecordingProfile()
                     }
-                    .toolbar(.hidden, for: .navigationBar)
                 }
-                .id(tab)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Color.clear.frame(height: player.track == nil ? 76 : 146)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityHidden(expanded)
-
-                if !expanded { chrome }
-
-                if expanded, let track = player.track {
-                    RecordingPlayer(track: track, coverMotion: coverMotion) { setPlayer(false) }
-                        .frame(width: geometry.size.width)
-                        .ignoresSafeArea()
-                        .transition(.opacity)
-                        .zIndex(2)
-                }
+                .toolbar(.hidden, for: .navigationBar)
             }
-            .background(Color.black.ignoresSafeArea())
+            .id(tab)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: player.track == nil ? 76 : 146)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHidden(expanded)
+
+            if !expanded { chrome }
+
+            if expanded, let track = player.track {
+                RecordingPlayer(track: track, safeArea: safeInsets, coverMotion: coverMotion) { setPlayer(false) }
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .zIndex(2)
+            }
+        }
+        .background {
+            Color.black.ignoresSafeArea()
+            GeometryReader { safe in
+                Color.clear
+                    .onAppear { safeInsets = safe.safeAreaInsets }
+                    .onChange(of: safe.safeAreaInsets, initial: true) { _, value in safeInsets = value }
+            }
         }
         .tint(.white)
-        .statusBarHidden(expanded)
         #if DEBUG
         .task { await RecordingPlaybackFixture.startIfRequested(library: library, player: player) }
         #endif
@@ -258,7 +262,9 @@ struct RecordingArt: View {
     @State private var image: UIImage?
     @State private var imageKey: String?
 
-    private var key: String? { fileName ?? url?.absoluteString }
+    private var key: String? {
+        [fileName, url?.absoluteString].compactMap { $0 }.joined(separator: "|").nonEmpty
+    }
 
     var body: some View {
         GeometryReader { bounds in

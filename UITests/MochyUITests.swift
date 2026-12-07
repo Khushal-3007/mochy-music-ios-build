@@ -79,6 +79,8 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_LYRICS_REVIEW"] = "1"
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
+        Thread.sleep(forTimeInterval: 2.5)
         capture("Lyrics page review", app)
     }
 

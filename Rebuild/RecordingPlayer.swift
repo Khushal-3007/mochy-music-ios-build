@@ -6,6 +6,7 @@ struct RecordingPlayer: View {
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("recording.player.layout") private var style = Style.flagship
+    @AppStorage("recording.lyrics.romanizeAsMain") private var romanizeAsMain = true
     @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
     @State private var showingOptions = false
     @State private var showingQueue = false
@@ -19,6 +20,7 @@ struct RecordingPlayer: View {
     @State private var scrub: Double?
     @State private var heart = false
     let track: Track
+    var safeArea: EdgeInsets = EdgeInsets()
     let coverMotion: Namespace.ID
     let close: () -> Void
 
@@ -29,13 +31,13 @@ struct RecordingPlayer: View {
             ZStack {
                 playerBackdrop
                 VStack(spacing: 0) {
-                    if showingLyrics || style != .flagship { grabber }
+                    if showingLyrics || style != .flagship { grabber.padding(.top, safeArea.top + 4) }
                     if showingLyrics {
                         lyricsPage
                     } else {
                         if style == .flagship {
-                            cover(width: width, height: min(width * 1.30, height * 0.59))
-                                .overlay(alignment: .top) { grabber }
+                            cover(width: width, height: min(width * 1.30 + safeArea.top, height * 0.62))
+                                .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
                         } else {
                             cover(width: width, height: min(width * 1.15, height * 0.56))
                         }
@@ -50,7 +52,9 @@ struct RecordingPlayer: View {
                             Button("Queue", systemImage: "list.bullet") { showingQueue = true }
                         }
                         .font(.system(size: 14, weight: .semibold))
-                        .buttonStyle(.plain).padding(.horizontal, 24).padding(.bottom, 34)
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, max(15, safeArea.bottom + 8))
                     }
                 }
                 if showingOptions { options }
@@ -73,8 +77,7 @@ struct RecordingPlayer: View {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.78)) { sheetDrag = 0 }
             })
         }
-        .frame(maxHeight: .infinity)
-        .background(Color.black)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: track.id) {
             timingOffset = library.data.lyricOffsets?[track.id] ?? 0
             lyricText = library.data.lyrics[track.id] ?? ""
@@ -90,6 +93,12 @@ struct RecordingPlayer: View {
             }
             readingLyrics = false
         }
+        .onChange(of: library.data.lyrics[track.id]) { _, updated in
+            guard let updated, updated != lyricText else { return }
+            lyricText = updated
+            lyrics = Lyrics(updated)
+            readingLyrics = false
+        }
         .sheet(isPresented: $showingQueue) { queue }
         .sheet(isPresented: $showingStyles) { stylePicker }
         .sheet(isPresented: $showingTimer) { timer }
@@ -100,23 +109,16 @@ struct RecordingPlayer: View {
             if showingLyrics { toLyrics(false) } else { close() }
         } label: {
             Capsule().fill(.white.opacity(0.54)).frame(width: 88, height: 4)
-                .frame(maxWidth: .infinity).frame(height: 28)
-                .padding(.top, 46)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Close player")
     }
 
     private var playerBackdrop: some View {
         RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
-            .scaleEffect(1.3).blur(radius: 50)
-            .saturation(0.88)
+            .scaleEffect(1.25).blur(radius: 45).saturation(1.15)
             .overlay {
-                LinearGradient(colors: [.black.opacity(0.16), .black.opacity(0.32), .black.opacity(0.52)],
+                LinearGradient(colors: [.black.opacity(0.10), .black.opacity(0.26), .black.opacity(0.42)],
                                startPoint: .top, endPoint: .bottom)
-            }
-            .overlay(alignment: .top) {
-                LinearGradient(colors: [.black.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 200)
             }
             .ignoresSafeArea()
     }
@@ -258,8 +260,10 @@ struct RecordingPlayer: View {
     @ViewBuilder private var lyricsPage: some View {
         RecordingLyricsPage(track: track, lyrics: lyrics, raw: lyricText,
                             loading: readingLyrics, timingOffset: timingOffset,
+                            safeArea: safeArea,
                             cover: coverMotion, back: { toLyrics(false) },
-                            options: { showingOptions = true })
+                            options: { showingOptions = true },
+                            openQueue: { showingQueue = true })
     }
 
     private var options: some View {
@@ -268,8 +272,13 @@ struct RecordingPlayer: View {
             VStack(alignment: .leading, spacing: 9) {
                 option(player.shuffle ? "Shuffle on" : "Shuffle", icon: "shuffle") { player.shuffle.toggle() }
                 option("Styles", icon: "rectangle.stack") { showingStyles = true }
-                option("Lyrics earlier by 0.25 s", icon: "minus.circle") { adjustLyrics(-0.25) }
-                option("Lyrics later by 0.25 s", icon: "plus.circle") { adjustLyrics(0.25) }
+                if showingLyrics {
+                    option(romanizeAsMain ? "Romanized lyrics on top" : "Original lyrics on top", icon: "character.book.closed") {
+                        romanizeAsMain.toggle()
+                    }
+                    option("Lyrics earlier by 0.25 s", icon: "minus.circle") { adjustLyrics(-0.25) }
+                    option("Lyrics later by 0.25 s", icon: "plus.circle") { adjustLyrics(0.25) }
+                }
                 option("Sleep timer", icon: "moon") { showingTimer = true }
                 option("Repeat: " + player.repeatMode.rawValue, icon: "repeat") {
                     switch player.repeatMode {
@@ -279,7 +288,7 @@ struct RecordingPlayer: View {
                     }
                 }
             }.padding(18).frame(maxWidth: 550).background(.regularMaterial, in: .rect(cornerRadius: 23))
-                .padding(.horizontal, 20).padding(.bottom, 10)
+                .padding(.horizontal, 20).padding(.bottom, max(10, safeArea.bottom))
         }
     }
 
