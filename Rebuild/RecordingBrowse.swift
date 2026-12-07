@@ -100,6 +100,7 @@ struct RecordingSearch: View {
                     else if results.isEmpty { Text(failed ? "Couldn’t load results" : "No results").foregroundStyle(.secondary) }
                     ForEach(results) { entry in RecordingEntryRow(entry: entry) }
                 }
+                RecordingBottomSpacer()
             }.padding(.horizontal, 23).padding(.top, 5)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -242,6 +243,7 @@ struct RecordingLibrary: View {
                         RecordingTrackRow(track: $0)
                     }
                 }
+                RecordingBottomSpacer()
             }.padding(.horizontal, 23).padding(.top, 5)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .commaSeparatedText], allowsMultipleSelection: true) { result in
@@ -269,10 +271,13 @@ struct RecordingLibrary: View {
     }
 
     private var playlistList: some View {
-        List(library.data.playlists) { item in
-            NavigationLink(item.name) {
-                RecordingTrackList(title: item.name, tracks: item.tracks.compactMap { library.data.tracks[$0] })
+        List {
+            ForEach(library.data.playlists) { item in
+                NavigationLink(item.name) {
+                    RecordingTrackList(title: item.name, tracks: item.tracks.compactMap { library.data.tracks[$0] })
+                }
             }
+            Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
         }
         .navigationTitle("Playlists")
         .toolbar { Button("New playlist") { name = ""; naming = true } }
@@ -312,8 +317,11 @@ struct RecordingGroupList: View {
     let title: String
     let groups: [String: [Track]]
     var body: some View {
-        List(groups.keys.sorted(), id: \.self) { name in
-            NavigationLink(name) { RecordingTrackList(title: name, tracks: groups[name] ?? []) }
+        List {
+            ForEach(groups.keys.sorted(), id: \.self) { name in
+                NavigationLink(name) { RecordingTrackList(title: name, tracks: groups[name] ?? []) }
+            }
+            Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
         }.navigationTitle(title)
     }
 }
@@ -336,6 +344,7 @@ struct RecordingTrackList: View {
                     }.buttonStyle(.bordered)
                 }
                 ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in RecordingTrackRow(track: track, context: tracks) }
+                RecordingBottomSpacer()
             }.padding(21)
         }.navigationTitle(title)
     }
@@ -449,6 +458,7 @@ struct RecordingEntries: View {
         ScrollView {
             LazyVStack(spacing: 9) {
                 ForEach(entries) { RecordingEntryRow(entry: $0) }
+                RecordingBottomSpacer()
             }.padding(23)
         }.navigationTitle(title)
     }
@@ -470,6 +480,7 @@ struct RecordingCollection: View {
                     }
                 } else if let error { Text(error).foregroundStyle(.secondary) }
                 else { ProgressView() }
+                RecordingBottomSpacer()
             }.padding(23)
         }.navigationTitle(collection.title)
         .task {

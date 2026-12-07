@@ -66,8 +66,8 @@ struct RecordingHome: View {
                     ForEach(Array(genres.enumerated()), id: \.offset) { _, shelf in
                         RecordingRail(title: shelf.title, entries: shelf.entries)
                     }
+                    RecordingBottomSpacer()
                 }
-                .padding(.bottom, 14)
             }
             .scrollIndicators(.hidden)
             .coordinateSpace(name: "recording-home")

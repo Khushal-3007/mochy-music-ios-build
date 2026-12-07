@@ -36,6 +36,17 @@ enum RecordingTab: String, CaseIterable {
     }
 }
 
+struct RecordingBottomSpacer: View {
+    @EnvironmentObject private var player: Player
+
+    var body: some View {
+        Color.clear
+            .frame(height: player.track == nil ? 96 : 168)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct RecordingShell: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
@@ -52,24 +63,23 @@ struct RecordingShell: View {
     var body: some View {
         ZStack {
             GeometryReader { geometry in
-                NavigationStack {
-                    Group {
-                        switch tab {
-                        case .home: RecordingHome(openProfile: { select(.profile) })
-                        case .search: RecordingSearch(openProfile: { select(.profile) })
-                        case .library: RecordingLibrary(openProfile: { select(.profile) })
-                        case .profile: RecordingProfile()
+                ZStack(alignment: .bottom) {
+                    NavigationStack {
+                        Group {
+                            switch tab {
+                            case .home: RecordingHome(openProfile: { select(.profile) })
+                            case .search: RecordingSearch(openProfile: { select(.profile) })
+                            case .library: RecordingLibrary(openProfile: { select(.profile) })
+                            case .profile: RecordingProfile()
+                            }
                         }
+                        .toolbar(.hidden, for: .navigationBar)
                     }
-                    .toolbar(.hidden, for: .navigationBar)
+                    .id(tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if !expanded { chrome }
                 }
-                .id(tab)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !expanded {
-                        chrome
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
                 .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }

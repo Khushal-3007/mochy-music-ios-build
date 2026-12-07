@@ -164,10 +164,10 @@ struct RecordingProfile: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("rebuild-open-settings")
                 }
+                RecordingBottomSpacer()
             }
             .padding(.horizontal, 23)
             .padding(.top, 5)
-            .padding(.bottom, 24)
         }
         .accessibilityIdentifier("rebuild-profile-screen")
         .alert("Edit profile", isPresented: $editingProfile) {
@@ -356,9 +356,9 @@ struct RecordingAudioLabView: View {
                     compactLabCard(title: "Transition", subtitle: transition, icon: "shuffle")
                 }
                 .buttonStyle(.plain)
+                RecordingBottomSpacer()
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 24)
         }
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
@@ -460,6 +460,11 @@ struct RecordingSettingsView: View {
             }
             Section("About") {
                 Link("Mochy Music source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
+            }
+            Section {
+                RecordingBottomSpacer()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
         }
         .navigationTitle("Settings")
