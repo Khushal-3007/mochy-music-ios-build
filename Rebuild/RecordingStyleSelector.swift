@@ -228,39 +228,15 @@ struct RecordingStyleSelector: View {
         case .cover:
             flagshipPreview(width: width, height: height, cornerRadius: 55)
         case .fullView:
-            ZStack(alignment: .bottom) {
-                Color.black
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900)
-                    .frame(width: width, height: height)
-                    .overlay {
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.22), .black.opacity(0.75)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(track.title)
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(track.artist)
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
-                    Capsule().fill(.white.opacity(0.35)).frame(height: 4)
-                    HStack(spacing: 42) {
-                        Image(systemName: "backward.fill").font(.system(size: 26))
-                        Image(systemName: "pause.fill").font(.system(size: 38))
-                        Image(systemName: "forward.fill").font(.system(size: 26))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
-                }
-                .padding(.horizontal, 26)
-                .padding(.bottom, max(28, safeArea.bottom + 20))
-            }
+            RecordingFullView(
+                track: track,
+                currentLyric: currentLyric,
+                safeArea: safeArea,
+                openOptions: {},
+                openLyrics: {},
+                openStyles: {},
+                close: {}
+            )
         case .ipod:
             ZStack {
                 Color(white: 0.14)

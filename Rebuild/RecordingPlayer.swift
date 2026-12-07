@@ -5,6 +5,7 @@ struct RecordingPlayer: View {
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turntableReview = ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
+    @State private var fullViewReview = ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1"
     @AppStorage("recording.player.layout") private var style = RecordingPlayerStyle.flagship
     @AppStorage("recording.lyrics.romanizeAsMain") private var romanizeAsMain = true
     @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
@@ -34,6 +35,16 @@ struct RecordingPlayer: View {
                     if showingLyrics {
                         grabber.padding(.top, safeArea.top + 4)
                         lyricsPage
+                    } else if fullViewReview || style == .fullView {
+                        RecordingFullView(
+                            track: track,
+                            currentLyric: activeLyricText,
+                            safeArea: safeArea,
+                            openOptions: { showingOptions = true },
+                            openLyrics: { toLyrics(true) },
+                            openStyles: { showingStyles = true },
+                            close: close
+                        )
                     } else if turntableReview || style == .turntable {
                         RecordingTurntableView(
                             track: track,
