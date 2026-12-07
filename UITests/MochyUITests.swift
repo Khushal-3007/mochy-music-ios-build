@@ -251,9 +251,9 @@ final class MochyUITests: XCTestCase {
         app.buttons["rebuild-styles-set"].tap()
         let fullView = app.descendants(matching: .any)["rebuild-fullview-page"]
         XCTAssertTrue(fullView.waitForExistence(timeout: 8))
-        fullView.tap()
+        fullView.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
         XCTAssertTrue(app.staticTexts["No video for this song. The lyrics still play here."].waitForExistence(timeout: 5))
-        fullView.tap()
+        fullView.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
         XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
 
         // Switch from Full View -> iPod and test MENU -> Styles, then Bedside & Cover
