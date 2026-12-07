@@ -5,6 +5,7 @@ struct RecordingPlayer: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turntableReview = ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
     @AppStorage("recording.player.layout") private var style = Style.flagship
     @AppStorage("recording.lyrics.romanizeAsMain") private var romanizeAsMain = true
     @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
@@ -31,14 +32,25 @@ struct RecordingPlayer: View {
             ZStack {
                 playerBackdrop
                 VStack(spacing: 0) {
-                    if showingLyrics || style != .flagship { grabber.padding(.top, safeArea.top + 4) }
                     if showingLyrics {
+                        grabber.padding(.top, safeArea.top + 4)
                         lyricsPage
+                    } else if turntableReview || style == .turntable {
+                        RecordingTurntableView(
+                            track: track,
+                            currentLyric: activeLyricText,
+                            safeArea: safeArea,
+                            openOptions: { showingOptions = true },
+                            openLyrics: { toLyrics(true) },
+                            openStyles: { showingStyles = true }
+                        )
+                        .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
                     } else {
                         if style == .flagship {
                             cover(width: width, height: min(width * 1.30 + safeArea.top, height * 0.62))
                                 .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
                         } else {
+                            grabber.padding(.top, safeArea.top + 4)
                             cover(width: width, height: min(width * 1.15, height * 0.56))
                         }
                         trackInfo
@@ -258,6 +270,12 @@ struct RecordingPlayer: View {
         .font(.system(size: 39, weight: .black))
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
+    }
+
+    private var activeLyricText: String? {
+        let time = max(0, player.position - timingOffset)
+        guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx) else { return nil }
+        return lyrics.lines[idx].text
     }
 
     @ViewBuilder private var lyricsPage: some View {

@@ -86,6 +86,18 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testTurntableReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_TURNTABLE_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-turntable-page"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
+        Thread.sleep(forTimeInterval: 2.5)
+        capture("Turntable review", app)
+    }
+
+    @MainActor
     private func capture(_ name: String, _ app: XCUIApplication) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = name
