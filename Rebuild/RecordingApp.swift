@@ -86,6 +86,7 @@ struct RecordingShell: View {
             }
         }
         .tint(.white)
+        .statusBarHidden(expanded)
         #if DEBUG
         .task { await RecordingPlaybackFixture.startIfRequested(library: library, player: player) }
         #endif

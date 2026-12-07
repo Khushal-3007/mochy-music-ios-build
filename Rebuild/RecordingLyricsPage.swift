@@ -55,6 +55,16 @@ struct RecordingLyricsPage: View {
             header
             ZStack(alignment: .bottom) {
                 content
+                // the recording darkens the lower half so the sung lines never run under the
+                // controls; the scrim sits between them and the lyrics, not over the controls
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.34), location: 0.42),
+                    .init(color: .black.opacity(0.72), location: 0.62),
+                    .init(color: .black.opacity(0.86), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 controls
                     .opacity(controlsHidden ? 0 : 1)
                     .offset(y: controlsHidden ? 72 : 0)
@@ -86,7 +96,7 @@ struct RecordingLyricsPage: View {
                     .accessibilityIdentifier("rebuild-lyrics-title")
                 if !track.artist.isEmpty {
                     Text(track.artist)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.68))
                         .lineLimit(1)
                 }
