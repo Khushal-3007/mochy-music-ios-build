@@ -133,7 +133,7 @@ struct RecordingLyricsPage: View {
                     }
                 }
                 .padding(.horizontal, 44)
-                .padding(.top, 18)
+                .padding(.top, 10)
                 .padding(.bottom, 60)
             }
             .scrollIndicators(.hidden)
@@ -149,7 +149,7 @@ struct RecordingLyricsPage: View {
             .onChange(of: active, initial: true) { _, id in
                 guard let id else { return }
                 withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.91)) {
-                    reader.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.26))
+                    reader.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.20))
                 }
             }
         }
@@ -213,14 +213,14 @@ struct RecordingLyricsPage: View {
             .padding(.horizontal, 28)
 
             seekLine.padding(.horizontal, 28).padding(.top, 14)
-            transport.padding(.top, 26)
+            transport.padding(.top, 46)
 
             if let next = upNext {
-                nextCard(next).padding(.top, 22)
+                nextCard(next).padding(.top, 10)
             }
         }
         .foregroundStyle(.white)
-        .padding(.bottom, 2)
+        .padding(.bottom, 26)
     }
 
     private var upNext: Track? {

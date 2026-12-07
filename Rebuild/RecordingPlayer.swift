@@ -50,7 +50,7 @@ struct RecordingPlayer: View {
                             Button("Queue", systemImage: "list.bullet") { showingQueue = true }
                         }
                         .font(.system(size: 14, weight: .semibold))
-                        .buttonStyle(.plain).padding(.horizontal, 24).padding(.bottom, 15)
+                        .buttonStyle(.plain).padding(.horizontal, 24).padding(.bottom, 34)
                     }
                 }
                 if showingOptions { options }
@@ -100,16 +100,23 @@ struct RecordingPlayer: View {
             if showingLyrics { toLyrics(false) } else { close() }
         } label: {
             Capsule().fill(.white.opacity(0.54)).frame(width: 88, height: 4)
-                .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+                .frame(maxWidth: .infinity).frame(height: 28)
+                .padding(.top, 46)
+                .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Close player")
     }
 
     private var playerBackdrop: some View {
         RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
-            .scaleEffect(1.25).blur(radius: 45)
+            .scaleEffect(1.3).blur(radius: 50)
+            .saturation(0.88)
             .overlay {
-                LinearGradient(colors: [.black.opacity(0.12), .black.opacity(0.30), .black.opacity(0.45)],
+                LinearGradient(colors: [.black.opacity(0.16), .black.opacity(0.32), .black.opacity(0.52)],
                                startPoint: .top, endPoint: .bottom)
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.black.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 200)
             }
             .ignoresSafeArea()
     }

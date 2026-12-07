@@ -74,6 +74,7 @@ struct RecordingShell: View {
                 if expanded, let track = player.track {
                     RecordingPlayer(track: track, coverMotion: coverMotion) { setPlayer(false) }
                         .frame(width: geometry.size.width)
+                        .ignoresSafeArea()
                         .transition(.opacity)
                         .zIndex(2)
                 }
@@ -81,6 +82,7 @@ struct RecordingShell: View {
             .background(Color.black.ignoresSafeArea())
         }
         .tint(.white)
+        .statusBarHidden(expanded)
         #if DEBUG
         .task { await RecordingPlaybackFixture.startIfRequested(library: library, player: player) }
         #endif
