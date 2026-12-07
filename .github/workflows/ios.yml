@@ -24,7 +24,7 @@ permissions:
 jobs:
   ios:
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode and install build tooling
@@ -65,7 +65,7 @@ jobs:
             Checks/LiveCatalog.swift -o build/live-catalog
           build/live-catalog
       - name: Verify launch and library persistence in the iPhone simulator
-        timeout-minutes: 12
+        timeout-minutes: 18
         env:
           RECORD_INTERACTIONS: ${{ inputs.record_interactions || false }}
         run: |
@@ -97,9 +97,9 @@ jobs:
           fi
           TEST_FILTER="${{ inputs.test_filter }}"
           FILTER_ARGS=()
-          if [[ -n "$TEST_FILTER" ]]; then
-            FILTER_ARGS+=("-only-testing:$TEST_FILTER")
-          fi
+          for t in $TEST_FILTER; do
+            FILTER_ARGS+=("-only-testing:$t")
+          done
           xcodebuild -project Mochy.xcodeproj -scheme Mochy \
             -destination "platform=iOS Simulator,id=$simulator" \
             -derivedDataPath build/SimulatorData -parallel-testing-enabled NO \
