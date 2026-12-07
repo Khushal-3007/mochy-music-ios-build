@@ -205,8 +205,11 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 8))
         app.buttons["Studio"].tap()
         app.buttons["Original"].tap()
-        app.buttons["Equalizer"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Equalizer")).firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Audio Effect")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Audio Effect"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
 
         // 4. Open Flagship player, test timeline scrub, play/pause, and Styles Selector switching
@@ -252,6 +255,20 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No video for this song. The lyrics still play here."].waitForExistence(timeout: 5))
         fullView.tap()
         XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
+
+        // Switch from Full View -> iPod and test MENU -> Styles, then Bedside & Cover
+        app.buttons["Styles"].firstMatch.tap()
+        XCTAssertTrue(selector.waitForExistence(timeout: 8))
+        selector.swipeLeft()
+        XCTAssertTrue(app.staticTexts["iPod"].waitForExistence(timeout: 5))
+        app.buttons["rebuild-styles-set"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-ipod-page"].waitForExistence(timeout: 8))
+        app.buttons["Styles"].firstMatch.tap()
+        XCTAssertTrue(selector.waitForExistence(timeout: 8))
+        selector.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Bedside"].waitForExistence(timeout: 5))
+        app.buttons["rebuild-styles-set"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-bedside-page"].waitForExistence(timeout: 8))
     }
 
     @MainActor
