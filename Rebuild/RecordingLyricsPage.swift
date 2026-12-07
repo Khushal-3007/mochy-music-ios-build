@@ -403,8 +403,6 @@ private enum HindiRomanizer {
         "५": "5", "६": "6", "७": "7", "८": "8", "९": "9",
         "ॐ": "Om", "ऽ": "",
         "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f", "य़": "y",
-        "क\u{093C}": "q", "ख\u{093C}": "kh", "ग\u{093C}": "g", "ज\u{093C}": "z",
-        "ड\u{093C}": "r", "ढ\u{093C}": "rh", "फ\u{093C}": "f", "य\u{093C}": "y",
     ]
 
     static func romanizeIfDevanagari(_ text: String) -> String? {
