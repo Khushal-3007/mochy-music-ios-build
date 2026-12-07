@@ -80,8 +80,10 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_LYRICS_REVIEW"] = "1"
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 90))
-        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
-        Thread.sleep(forTimeInterval: 2.5)
+        // the fixture lands on a sung line and the page scrolls to it; shoot once it has settled.
+        // The title element carries its own identifier, so it is matched by that, not by its label.
+        XCTAssertTrue(app.staticTexts["rebuild-lyrics-title"].waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 4)
         capture("Lyrics page review", app)
     }
 
