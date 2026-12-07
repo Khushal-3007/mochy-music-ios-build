@@ -6,17 +6,26 @@ import Foundation
 @MainActor
 enum RecordingPlaybackFixture {
     static func startIfRequested(library: Library, player: Player) async {
-        guard ProcessInfo.processInfo.environment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] == "1",
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] == "1" || environment["MOCHY_LYRICS_REVIEW"] == "1",
               player.track?.title != "Fixture first" else { return }
         do {
             var first = try await createRecording("Fixture first", frequency: 220, library: library)
             let second = try await createRecording("Fixture next", frequency: 330, library: library)
-            library.storeLyrics("[00:00.00]First synchronized line\n[00:02.00]Second synchronized line",
-                                source: "Simulator fixture", attribution: nil, trackID: first.id)
             let references = try? await Catalog.find("Zinda Bhaag Milkha Bhaag Siddharth Mahadevan", filter: .songs)
-            first.artwork = references?.compactMap(\.track).first(where: {
-                $0.title.localizedCaseInsensitiveContains("Zinda") && $0.artwork != nil
-            })?.artwork
+            let reference = references?.compactMap(\.track).first(where: {
+                $0.title.localizedCaseInsensitiveContains("Zinda")
+            })
+            first.artwork = reference?.artwork
+            // Take the provider's own lyrics for the recording's song when they resolve; the two
+            // fixture lines keep the layout test deterministic when the provider is unreachable.
+            if environment["MOCHY_LYRICS_REVIEW"] == "1", let reference,
+               let match = await Catalog.lyrics(for: reference) {
+                library.storeLyrics(match.text, source: match.source, attribution: match.attribution, trackID: first.id)
+            } else {
+                library.storeLyrics("[00:00.00]First synchronized line\n[00:02.00]Second synchronized line",
+                                    source: "Simulator fixture", attribution: nil, trackID: first.id)
+            }
             player.start(first, in: [first, second])
         } catch {
             player.error = error.localizedDescription

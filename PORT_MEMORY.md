@@ -45,3 +45,9 @@ Home remains the only screen in the approval cycle. First candidate 29ee5a0 was 
 User approved Home 9a01e47 and requested the next screen. Flagship only, matching recording 01:17. Await explicit approval before other screens.
 
 User approved Flagship fdb7b2d and requested the next screen. This batch covers synced lyrics at 01:33. Await approval before moving on.
+
+## Lyrics page batch
+
+The lyrics page moved out of the player into `Rebuild/RecordingLyricsPage.swift` and follows the Android lyrics geometry rather than an approximation: 60pt header cover inset 36pt, 32pt type on a 40pt line, bold resting and extra bold while sung, the 1.06 zoom on the sung line, the 0.50 upcoming / 0.24 past / 0.38 default resting alphas, the 0 / 5 / 12pt blur by distance, the 44pt line inset, a right-edge position indicator, the options and like pair above the seek bar, and the next-song card. Line taps seek, and lyric timing moved into the playback options sheet.
+
+Known gaps kept open: the recording shows a second (native-script) line under each lyric row. The Android app produces that reading with its own romanizer and its translation providers. This backend has neither, so the iOS page renders the single lyric line the provider returns and leaves the readings slot empty rather than inventing text. The simulator review fixture asks the real provider for the submitted song's lyrics (`MOCHY_LYRICS_REVIEW=1`) and keeps its two stand-in lines only when the lookup fails. Reconcile with the recording's data difference before reading the comparison as a parity result.

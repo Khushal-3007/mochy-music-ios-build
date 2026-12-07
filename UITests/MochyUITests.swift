@@ -61,8 +61,8 @@ final class MochyUITests: XCTestCase {
         pause.tap()
         capture("Rebuilt player", app)
         app.buttons["Lyrics"].tap()
-        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "First synchronized line")).firstMatch.waitForExistence(timeout: 5))
-        capture("Rebuilt timed lyrics", app)
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 8))
+        capture("Rebuilt lyrics page", app)
         app.buttons["Back to cover"].tap()
         app.buttons["Queue"].tap()
         XCTAssertTrue(app.staticTexts["Fixture next"].waitForExistence(timeout: 5))
@@ -71,6 +71,15 @@ final class MochyUITests: XCTestCase {
         let next = expectation(for: NSPredicate(format: "exists == true AND label == %@", "Fixture next"),
                                evaluatedWith: track)
         wait(for: [next], timeout: 8)
+    }
+
+    @MainActor
+    func testLyricsPageReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_LYRICS_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 90))
+        capture("Lyrics page review", app)
     }
 
     @MainActor

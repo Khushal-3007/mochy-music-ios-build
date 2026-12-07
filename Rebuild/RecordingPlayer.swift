@@ -6,13 +6,14 @@ struct RecordingPlayer: View {
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("recording.player.layout") private var style = Style.flagship
-    @State private var showingLyrics = false
+    @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
     @State private var showingOptions = false
     @State private var showingQueue = false
     @State private var showingStyles = false
     @State private var showingTimer = false
     @State private var timingOffset: Double = 0
     @State private var lyricText = ""
+    @State private var lyrics = Lyrics("")
     @State private var readingLyrics = true
     @State private var sheetDrag: CGFloat = 0
     @State private var scrub: Double?
@@ -30,7 +31,7 @@ struct RecordingPlayer: View {
                 VStack(spacing: 0) {
                     if showingLyrics || style != .flagship { grabber }
                     if showingLyrics {
-                        lyricsLayout
+                        lyricsPage
                     } else {
                         if style == .flagship {
                             cover(width: width, height: min(width * 1.30, height * 0.59))
@@ -77,12 +78,14 @@ struct RecordingPlayer: View {
         .task(id: track.id) {
             timingOffset = library.data.lyricOffsets?[track.id] ?? 0
             lyricText = library.data.lyrics[track.id] ?? ""
+            lyrics = Lyrics(lyricText)
             readingLyrics = lyricText.isEmpty
             guard lyricText.isEmpty, track.source != .local else { readingLyrics = false; return }
             let result = await Catalog.lyrics(for: track)
             guard !Task.isCancelled else { return }
             if let result {
                 lyricText = result.text
+                lyrics = Lyrics(result.text)
                 library.storeLyrics(result.text, source: result.source, attribution: result.attribution, trackID: track.id)
             }
             readingLyrics = false
@@ -245,53 +248,11 @@ struct RecordingPlayer: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private var lyricsLayout: some View {
-        HStack(spacing: 14) {
-            Button { toLyrics(false) } label: {
-                HStack(spacing: 14) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 230)
-                        .frame(width: 54, height: 54).clipShape(.rect(cornerRadius: 10))
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(track.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                        Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.67)).lineLimit(1)
-                    }
-                }
-            }.buttonStyle(.plain).accessibilityLabel("Back to cover")
-            Spacer()
-            Menu {
-                Button("Lyrics earlier by 0.25 s") { adjustLyrics(-0.25) }
-                Button("Lyrics later by 0.25 s") { adjustLyrics(0.25) }
-                Button("Reset timing") { adjustLyrics(-timingOffset) }
-            } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
-                .foregroundStyle(.white.opacity(0.50))
-                .accessibilityLabel("Lyrics options")
-        }.padding(.horizontal, 28)
-         .padding(.bottom, 20)
-        if readingLyrics {
-            Spacer()
-            ProgressView("Loading lyrics")
-            Spacer()
-        } else {
-            let lyrics = Lyrics(lyricText)
-            if lyrics.lines.isEmpty {
-                ScrollView {
-                    Text(lyricText.nonEmpty ?? "No lyrics available")
-                        .font(.system(size: 24, weight: .bold)).padding(25)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(maxHeight: .infinity)
-            } else {
-                RecordingTimedLyrics(lyrics: lyrics, time: max(0, player.position - timingOffset)) { time in
-                    player.seek(time + timingOffset)
-                }
-            }
-        }
-        VStack(spacing: 14) {
-            seekLine
-            transport
-        }
-        .foregroundStyle(.white)
-        .opacity(0.43)
-        .padding(.bottom, 18)
+    @ViewBuilder private var lyricsPage: some View {
+        RecordingLyricsPage(track: track, lyrics: lyrics, raw: lyricText,
+                            loading: readingLyrics, timingOffset: timingOffset,
+                            cover: coverMotion, back: { toLyrics(false) },
+                            options: { showingOptions = true })
     }
 
     private var options: some View {
@@ -300,6 +261,8 @@ struct RecordingPlayer: View {
             VStack(alignment: .leading, spacing: 9) {
                 option(player.shuffle ? "Shuffle on" : "Shuffle", icon: "shuffle") { player.shuffle.toggle() }
                 option("Styles", icon: "rectangle.stack") { showingStyles = true }
+                option("Lyrics earlier by 0.25 s", icon: "minus.circle") { adjustLyrics(-0.25) }
+                option("Lyrics later by 0.25 s", icon: "plus.circle") { adjustLyrics(0.25) }
                 option("Sleep timer", icon: "moon") { showingTimer = true }
                 option("Repeat: " + player.repeatMode.rawValue, icon: "repeat") {
                     switch player.repeatMode {
@@ -415,58 +378,5 @@ struct RecordingPlayer: View {
         guard seconds.isFinite, seconds >= 0, seconds < Double(Int32.max) else { return "0:00" }
         let value = Int(seconds)
         return String(format: "%d:%02d", value / 60, value % 60)
-    }
-}
-
-struct RecordingTimedLyrics: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let lyrics: Lyrics
-    let time: Double
-    let seek: (Double) -> Void
-
-    var body: some View {
-        let active = lyrics.activeIndex(at: time)
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 30) {
-                    if active == nil {
-                        HStack(spacing: 7) {
-                            ForEach(0..<3) { dot in
-                                Circle().fill(.white.opacity(0.37 + Double(dot) * 0.17)).frame(width: 7, height: 7)
-                            }
-                        }.accessibilityLabel("Instrumental introduction")
-                    }
-                    ForEach(lyrics.lines) { line in
-                        Button { seek(line.seconds) } label: {
-                            lineText(line, current: active == line.id)
-                                .font(.system(size: line.background ? 20 : 29, weight: .bold)).tracking(-1.07)
-                                .blur(radius: active == line.id ? 0 : 1.1)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                        .id(line.id)
-                    }
-                }.padding(.horizontal, 28).padding(.top, 64).padding(.bottom, 95)
-            }
-            .scrollIndicators(.hidden)
-            .mask { LinearGradient(stops: [.init(color: .white, location: 0.71), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-            .onChange(of: active, initial: true) { _, id in
-                if let id {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.91)) {
-                        reader.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.31))
-                    }
-                }
-            }
-        }
-    }
-
-    private func lineText(_ line: LyricLine, current: Bool) -> Text {
-        if current, !line.words.isEmpty {
-            return line.words.reduce(Text("")) { text, word in
-                text + Text(word.text).foregroundColor(.white.opacity(time >= word.start ? 1 : 0.46))
-            }
-        }
-        return Text(line.text).foregroundColor(.white.opacity(current ? 1 : 0.29))
     }
 }
