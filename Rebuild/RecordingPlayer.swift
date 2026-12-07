@@ -311,13 +311,6 @@ struct RecordingPlayer: View {
             }.padding(18).frame(maxWidth: 550).background(.regularMaterial, in: .rect(cornerRadius: 23))
                 .padding(.horizontal, 20).padding(.bottom, 10)
         }
-        VStack(spacing: 14) {
-            seekLine
-            transport
-        }
-        .foregroundStyle(.white)
-        .opacity(0.43)
-        .padding(.bottom, 18)
     }
 
     private func option(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -403,13 +396,6 @@ struct RecordingPlayer: View {
             try? await Task.sleep(for: .milliseconds(620))
             withAnimation(.easeOut(duration: 0.25)) { heart = false }
         }
-        VStack(spacing: 14) {
-            seekLine
-            transport
-        }
-        .foregroundStyle(.white)
-        .opacity(0.43)
-        .padding(.bottom, 18)
     }
 
     private func toLyrics(_ active: Bool) {
@@ -423,13 +409,6 @@ struct RecordingPlayer: View {
             adjustments[track.id] = timingOffset
             $0.lyricOffsets = adjustments
         }
-        VStack(spacing: 14) {
-            seekLine
-            transport
-        }
-        .foregroundStyle(.white)
-        .opacity(0.43)
-        .padding(.bottom, 18)
     }
 
     private func clock(_ seconds: Double) -> String {
@@ -480,13 +459,6 @@ struct RecordingTimedLyrics: View {
                 }
             }
         }
-        VStack(spacing: 14) {
-            seekLine
-            transport
-        }
-        .foregroundStyle(.white)
-        .opacity(0.43)
-        .padding(.bottom, 18)
     }
 
     private func lineText(_ line: LyricLine, current: Bool) -> Text {
