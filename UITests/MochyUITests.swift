@@ -2,6 +2,15 @@ import XCTest
 
 final class MochyUITests: XCTestCase {
     @MainActor
+    func testHomeReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_HOME_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Random plays"].waitForExistence(timeout: 45))
+        capture("Home approval", app)
+    }
+
+    @MainActor
     func testHomeSearchAndPlaylistPersistence() {
         let app = XCUIApplication()
         app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"

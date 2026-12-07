@@ -41,7 +41,7 @@ struct RecordingHome: View {
 
     var body: some View {
         GeometryReader { viewport in
-            let heroHeight = max(380, viewport.size.height * 0.70)
+            let heroHeight = max(380, viewport.size.height * 0.62)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 23) {
                     hero(height: heroHeight)
@@ -56,7 +56,7 @@ struct RecordingHome: View {
                             }
                         }
                     if !history.isEmpty {
-                        RecordingRail(title: "Recently Played", entries: history.prefix(8).map(CatalogEntry.track))
+                        RecordingRail(title: "Recently Played", entries: history.prefix(8).map(CatalogEntry.track), liked: library.data.liked.compactMap { library.data.tracks[$0] })
                     }
                     let ranked = library.data.rankedHomeTracks()
                     if !ranked.isEmpty { rankRail(ranked, width: viewport.size.width) }
@@ -81,7 +81,7 @@ struct RecordingHome: View {
         .refreshable { await reload() }
         .onDisappear { rollTask?.cancel(); rollTask = nil }
         .task(id: slides.map(\.id).joined(separator: "|")) {
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !homeReviewFixture else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
                 var ids = slides.map(\.id)
@@ -131,16 +131,16 @@ struct RecordingHome: View {
         if !slides.isEmpty || recap != nil {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
-                    if let recap {
+                    if let recap, !homeReviewFixture {
                         recapHero(recap).containerRelativeFrame(.horizontal).id("rewrap")
                     }
-                    if let first = slides.first {
+                    if let first = slides.first, !homeReviewFixture {
                         pageFor(first).containerRelativeFrame(.horizontal).id(first.id)
                     }
                     if rollPool.count >= 5 {
                         gacha.containerRelativeFrame(.horizontal).id("gacha")
                     }
-                    ForEach(slides.dropFirst()) { entry in
+                    ForEach(homeReviewFixture ? [] : Array(slides.dropFirst())) { entry in
                         pageFor(entry).containerRelativeFrame(.horizontal).id(entry.id)
                     }
                 }.scrollTargetLayout()
@@ -267,7 +267,7 @@ struct RecordingHome: View {
             ZStack(alignment: .bottomLeading) {
                 RecordingArt(url: current?.artwork, pixels: 270).scaleEffect(1.22).blur(radius: 35)
                     .overlay { LinearGradient(colors: [.black.opacity(0.2), .clear, .black], startPoint: .top, endPoint: .bottom) }
-                HStack(spacing: 12) {
+                HStack(spacing: 0) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 76, weight: .black))
                         .foregroundStyle(.pink.opacity(0.82))
@@ -277,13 +277,13 @@ struct RecordingHome: View {
                             if !items.isEmpty {
                                 let item = items[(safeIndex + step + items.count) % items.count]
                                 RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560)
-                                    .frame(width: geometry.size.width * 0.50, height: geometry.size.width * 0.50)
+                                    .frame(width: geometry.size.width * 0.56, height: geometry.size.width * 0.56)
                                     .clipShape(.rect(cornerRadius: 26))
                                     .opacity(step == 0 ? 1 : 0.46)
                             }
                         }
                     }
-                    .frame(height: geometry.size.height * 0.86)
+                    .frame(height: geometry.size.height * 0.81).offset(x: 9, y: -8)
                 }.frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
@@ -341,7 +341,37 @@ struct RecordingHome: View {
         }
     }
 
+    private var homeReviewFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["MOCHY_HOME_REVIEW"] == "1"
+        #else
+        false
+        #endif
+    }
+
     private func reload() async {
+        #if DEBUG
+        if homeReviewFixture {
+            let queries = ["Baar Baar Dekho Kala Chashma", "Zinda Bhaag Milkha Bhaag", "Nasibdar Gaman Santhal"]
+            var captured: [Track] = []
+            for query in queries {
+                let tracks = (try? await Catalog.find(query, filter: .songs))?.compactMap(\.track) ?? []
+                captured.append(contentsOf: tracks.prefix(3))
+            }
+            var seen = Set<String>()
+            let unique = captured.filter { seen.insert($0.id).inserted }
+            library.change { store in
+                for track in unique {
+                    store.tracks[track.id] = track
+                    store.history.append(Played(trackID: track.id, date: Date()))
+                }
+                store.liked = Array(unique.prefix(3).map(\.id))
+            }
+            online = [CatalogShelf(id: 0, title: "Music", entries: unique.map(CatalogEntry.track))]
+            loading = false
+            return
+        }
+        #endif
         #if DEBUG
         if ProcessInfo.processInfo.environment["MOCHY_REBUILD_FIXTURE"] == "1" {
             let entry = CatalogCollection(id: "test-collection", title: "Release picks", detail: "",
@@ -394,6 +424,7 @@ struct RecordingSectionLabel: View {
 struct RecordingRail: View {
     let title: String
     let entries: [CatalogEntry]
+    var liked: [Track] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -404,6 +435,20 @@ struct RecordingRail: View {
             }.buttonStyle(.plain).padding(.horizontal, 23)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 13) {
+                    if !liked.isEmpty {
+                        NavigationLink {
+                            RecordingTrackList(title: "Liked", tracks: liked)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                RoundedRectangle(cornerRadius: 22)
+                                    .fill(LinearGradient(colors: [Color(red: 0.47, green: 0.43, blue: 0.29), Color(red: 0.58, green: 0.24, blue: 0.16)], startPoint: .topTrailing, endPoint: .bottomLeading))
+                                    .overlay { Image(systemName: "heart").font(.system(size: 39, weight: .medium)) }
+                                    .frame(width: 128, height: 128)
+                                Text("Liked").font(.system(size: 13, weight: .semibold))
+                                Text("\(liked.count) songs").font(.system(size: 11)).foregroundStyle(.white.opacity(0.53))
+                            }
+                        }.buttonStyle(.plain)
+                    }
                     ForEach(entries.prefix(15)) { entry in
                         RecordingEntryAction(entry: entry) {
                             VStack(alignment: .leading, spacing: 4) {
