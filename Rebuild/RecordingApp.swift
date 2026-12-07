@@ -149,15 +149,27 @@ struct RecordingShell: View {
                     Button { select(item) } label: {
                         ZStack {
                             if item == tab {
-                                Capsule().fill(.white.opacity(0.15))
+                                Capsule()
+                                    .fill(.ultraThinMaterial)
+                                    .overlay {
+                                        Capsule().fill(.linearGradient(colors: [.white.opacity(0.13), .white.opacity(0.025)],
+                                                                        startPoint: .top, endPoint: .bottom))
+                                    }
                                     .matchedGeometryEffect(id: "active-tab", in: tabMotion)
                             }
-                            Image(systemName: item.icon)
-                                .font(.system(size: 19, weight: item == tab ? .semibold : .regular))
-                                .foregroundStyle(.white.opacity(item == tab ? 1 : 0.76))
+                            if tab == .home {
+                                Image(navAsset(item, selected: item == tab))
+                                    .renderingMode(.template).resizable().scaledToFit()
+                                    .frame(width: 23, height: 23)
+                                    .foregroundStyle(.white.opacity(item == tab ? 1 : 0.70))
+                            } else {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 19, weight: item == tab ? .semibold : .regular))
+                                    .foregroundStyle(.white.opacity(item == tab ? 1 : 0.76))
+                            }
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 42)
+                        .frame(height: tab == .home ? 48 : 42)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -166,13 +178,38 @@ struct RecordingShell: View {
                     .accessibilityAddTraits(item == tab ? .isSelected : [])
                 }
             }
-            .padding(6)
-            .background(.regularMaterial, in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.07)) }
+            .padding(tab == .home ? 7 : 6)
+            .background {
+                if tab == .home {
+                    Capsule().fill(.ultraThinMaterial)
+                    .overlay {
+                        Capsule().fill(.linearGradient(colors: [.black.opacity(0.14), .black.opacity(0.42)],
+                                                        startPoint: .top, endPoint: .bottom))
+                    }
+                    .overlay {
+                        Capsule().strokeBorder(.linearGradient(colors: [.white.opacity(0.18), .white.opacity(0.04)],
+                                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 3)
+                } else {
+                    Capsule().fill(.regularMaterial)
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.07)) }
+                }
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 21)
         .padding(.bottom, 6)
+    }
+
+    private func navAsset(_ item: RecordingTab, selected: Bool) -> String {
+        let suffix = selected ? "Filled" : ""
+        switch item {
+        case .home: return "NavHome" + suffix
+        case .search: return "NavSearch" + suffix
+        case .library: return "NavLibrary" + suffix
+        case .profile: return "NavMochy" + suffix
+        }
     }
 
     private func select(_ item: RecordingTab) {

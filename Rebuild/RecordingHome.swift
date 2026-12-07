@@ -41,7 +41,7 @@ struct RecordingHome: View {
 
     var body: some View {
         GeometryReader { viewport in
-            let heroHeight = max(380, viewport.size.height * 0.62)
+            let heroHeight = max(380, (viewport.size.height + viewport.safeAreaInsets.top) * 0.62)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 23) {
                     hero(height: heroHeight)
@@ -71,6 +71,7 @@ struct RecordingHome: View {
             }
             .scrollIndicators(.hidden)
             .coordinateSpace(name: "recording-home")
+            .ignoresSafeArea(.container, edges: .top)
             .overlay(alignment: .top) { header }
         }
         .accessibilityIdentifier("rebuild-home")
@@ -99,7 +100,7 @@ struct RecordingHome: View {
     private var header: some View {
         HStack {
             ZStack(alignment: .leading) {
-                Image(systemName: "music.note").font(.system(size: 25, weight: .bold))
+                Image("MochyMark").renderingMode(.template).resizable().scaledToFit().frame(width: 27, height: 28)
                     .opacity(scrolled ? 0 : 1)
                     .blur(radius: scrolled ? 9 : 0)
                     .accessibilityHidden(true)
@@ -266,7 +267,7 @@ struct RecordingHome: View {
             let current = items.indices.contains(safeIndex) ? items[safeIndex] : nil
             ZStack(alignment: .bottomLeading) {
                 RecordingArt(url: current?.artwork, pixels: 270).scaleEffect(1.22).blur(radius: 35)
-                    .overlay { LinearGradient(colors: [.black.opacity(0.2), .clear, .black], startPoint: .top, endPoint: .bottom) }
+                    .overlay { LinearGradient(stops: [.init(color: .black.opacity(0.70), location: 0), .init(color: .clear, location: 0.46)], startPoint: .top, endPoint: .bottom) }
                 HStack(spacing: 0) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 76, weight: .black))
@@ -285,6 +286,14 @@ struct RecordingHome: View {
                     }
                     .frame(height: geometry.size.height * 0.81).offset(x: 9, y: -8)
                 }.frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .white, location: 0.60),
+                            .init(color: .white.opacity(0.86), location: 0.75),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                gachaFeedFade.allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
                         .font(.system(size: 15, weight: .semibold))
@@ -297,6 +306,15 @@ struct RecordingHome: View {
             }.clipped()
         }
         .accessibilityIdentifier("gacha")
+    }
+
+    private var gachaFeedFade: some View {
+        let stops: [Gradient.Stop] = (0...24).map { index in
+            let progress = Double(index) / 24
+            let eased = progress * progress * (3 - 2 * progress)
+            return Gradient.Stop(color: .black.opacity(eased), location: 0.57 + 0.43 * progress)
+        }
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
     }
 
     private func roll(_ pool: [Track]) {
@@ -367,6 +385,9 @@ struct RecordingHome: View {
                 }
                 store.liked = Array(unique.prefix(3).map(\.id))
             }
+            if player.track == nil, let resumed = unique.first(where: {
+                $0.artist.localizedCaseInsensitiveContains("Gaman")
+            }) { player.append(resumed) }
             online = [CatalogShelf(id: 0, title: "Music", entries: unique.map(CatalogEntry.track))]
             loading = false
             return
