@@ -9,10 +9,14 @@ enum RecordingPlaybackFixture {
         guard ProcessInfo.processInfo.environment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] == "1",
               player.track?.title != "Fixture first" else { return }
         do {
-            let first = try await createRecording("Fixture first", frequency: 220, library: library)
+            var first = try await createRecording("Fixture first", frequency: 220, library: library)
             let second = try await createRecording("Fixture next", frequency: 330, library: library)
             library.storeLyrics("[00:00.00]First synchronized line\n[00:02.00]Second synchronized line",
                                 source: "Simulator fixture", attribution: nil, trackID: first.id)
+            let references = try? await Catalog.find("Zinda Bhaag Milkha Bhaag Siddharth Mahadevan", filter: .songs)
+            first.artwork = references?.compactMap(\.track).first(where: {
+                $0.title.localizedCaseInsensitiveContains("Zinda") && $0.artwork != nil
+            })?.artwork
             player.start(first, in: [first, second])
         } catch {
             player.error = error.localizedDescription

@@ -28,17 +28,16 @@ struct RecordingPlayer: View {
             ZStack {
                 playerBackdrop
                 VStack(spacing: 0) {
-                    Button {
-                        if showingLyrics { toLyrics(false) } else { close() }
-                    } label: {
-                        Capsule().fill(.white.opacity(0.58)).frame(width: 45, height: 4)
-                            .frame(maxWidth: .infinity).frame(height: 30)
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("Close player")
+                    if showingLyrics || style != .flagship { grabber }
                     if showingLyrics {
                         lyricsLayout
                     } else {
-                        cover(width: width, height: min(width * 1.15, height * 0.56))
+                        if style == .flagship {
+                            cover(width: width, height: min(width * 1.30, height * 0.59))
+                                .overlay(alignment: .top) { grabber }
+                        } else {
+                            cover(width: width, height: min(width * 1.15, height * 0.56))
+                        }
                         trackInfo
                         seekLine
                         Spacer(minLength: 14)
@@ -93,11 +92,20 @@ struct RecordingPlayer: View {
         .sheet(isPresented: $showingTimer) { timer }
     }
 
+    private var grabber: some View {
+        Button {
+            if showingLyrics { toLyrics(false) } else { close() }
+        } label: {
+            Capsule().fill(.white.opacity(0.54)).frame(width: 88, height: 4)
+                .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Close player")
+    }
+
     private var playerBackdrop: some View {
         RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
             .scaleEffect(1.25).blur(radius: 45)
             .overlay {
-                LinearGradient(colors: [.black.opacity(0.18), .black.opacity(0.57), .black.opacity(0.79)],
+                LinearGradient(colors: [.black.opacity(0.12), .black.opacity(0.30), .black.opacity(0.45)],
                                startPoint: .top, endPoint: .bottom)
             }
             .ignoresSafeArea()
@@ -135,7 +143,7 @@ struct RecordingPlayer: View {
                     .frame(width: width, height: height)
                     .clipShape(.rect(bottomLeadingRadius: style == .cover ? 55 : 0, bottomTrailingRadius: style == .cover ? 55 : 0))
                     .mask {
-                        LinearGradient(stops: [.init(color: .black, location: 0.89), .init(color: .clear, location: 1)],
+                        LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
                                        startPoint: .top, endPoint: .bottom)
                     }
             }
@@ -157,7 +165,7 @@ struct RecordingPlayer: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    Text(track.title).font(.system(size: 25, weight: .bold)).tracking(-0.9).lineLimit(1)
+                    Text(track.title).font(.system(size: 20, weight: .bold)).tracking(-0.9).lineLimit(1)
                         .accessibilityIdentifier("rebuild-track-title")
                     if let codec = player.streamCodec {
                         Text(codec).font(.system(size: 8, weight: .semibold))
@@ -169,13 +177,13 @@ struct RecordingPlayer: View {
             }
             Spacer(minLength: 0)
             circle(library.data.liked.contains(track.id) ? "heart.fill" : "heart", label: "Like", action: toggleLike)
-            circle("chevron.down", label: "Playback options") { showingOptions = true }
+            circle("chevron.up", label: "Playback options") { showingOptions = true }
         }.padding(.horizontal, 23).padding(.vertical, 8)
     }
 
     private var seekLine: some View {
         VStack(spacing: 3) {
-            Slider(value: Binding(get: { scrub ?? min(player.position, max(1, player.duration)) },
+            if style == .flagship { flagshipSeek } else { Slider(value: Binding(get: { scrub ?? min(player.position, max(1, player.duration)) },
                                   set: { scrub = $0 }),
                    in: 0...max(1, player.duration)) { editing in
                 if !editing, let scrub {
@@ -184,7 +192,7 @@ struct RecordingPlayer: View {
                 }
             }
             .accessibilityLabel("Playback position")
-            .tint(.white)
+            .tint(.white) }
             HStack {
                 Text(clock(scrub ?? player.position))
                 Spacer()
@@ -192,6 +200,36 @@ struct RecordingPlayer: View {
             }.font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.72))
         }.padding(.horizontal, 23)
+    }
+
+    private var flagshipSeek: some View {
+        GeometryReader { bar in
+            let duration = max(1, player.duration)
+            let fraction = min(1, max(0, (scrub ?? player.position) / duration))
+            let width = max(1, bar.size.width - 7)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.23)).frame(height: 5)
+                Capsule().fill(.white.opacity(0.73)).frame(width: width * fraction + 4, height: 5)
+                Circle().fill(.white).frame(width: 7, height: 7).offset(x: width * fraction)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                scrub = duration * min(1, max(0, value.location.x / width))
+            }.onEnded { _ in
+                if let scrub { player.seek(scrub) }
+                scrub = nil
+            })
+        }
+        .frame(height: 22)
+        .accessibilityLabel("Playback position")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: player.seek(player.position + 5)
+            case .decrement: player.seek(player.position - 5)
+            @unknown default: break
+            }
+        }
     }
 
     private var transport: some View {
@@ -202,7 +240,7 @@ struct RecordingPlayer: View {
                 .accessibilityIdentifier("rebuild-player-transport")
             Button { player.next() } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Next track")
         }
-        .font(.system(size: 36, weight: .heavy))
+        .font(.system(size: 39, weight: .black))
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
     }
