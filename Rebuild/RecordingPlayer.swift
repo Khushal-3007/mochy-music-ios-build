@@ -6,6 +6,9 @@ struct RecordingPlayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turntableReview = ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
     @State private var fullViewReview = ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1"
+    @State private var ipodReview = ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1"
+    @State private var bedsideReview = ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1"
+    @State private var coverReview = ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @AppStorage("recording.player.layout") private var style = RecordingPlayerStyle.flagship
     @AppStorage("recording.lyrics.romanizeAsMain") private var romanizeAsMain = true
     @State private var showingLyrics = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1"
@@ -43,6 +46,32 @@ struct RecordingPlayer: View {
                             openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
                             openStyles: { showingStyles = true },
+                            close: close
+                        )
+                    } else if ipodReview || style == .ipod {
+                        RecordingIpodView(
+                            track: track,
+                            safeArea: safeArea,
+                            openStyles: { showingStyles = true },
+                            openLyrics: { toLyrics(true) },
+                            close: close
+                        )
+                    } else if bedsideReview || style == .bedside {
+                        RecordingBedsideView(
+                            track: track,
+                            safeArea: safeArea,
+                            openStyles: { showingStyles = true },
+                            openLyrics: { toLyrics(true) }
+                        )
+                        .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
+                    } else if coverReview || style == .cover {
+                        RecordingCoverView(
+                            track: track,
+                            currentLyric: activeLyricText,
+                            nextLyric: nextLyricText,
+                            safeArea: safeArea,
+                            openStyles: { showingStyles = true },
+                            openLyrics: { toLyrics(true) },
                             close: close
                         )
                     } else if turntableReview || style == .turntable {
@@ -306,6 +335,12 @@ struct RecordingPlayer: View {
         let time = max(0, player.position - timingOffset)
         guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx) else { return nil }
         return lyrics.lines[idx].text
+    }
+
+    private var nextLyricText: String? {
+        let time = max(0, player.position - timingOffset)
+        guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx + 1) else { return nil }
+        return lyrics.lines[idx + 1].text
     }
 
     @ViewBuilder private var lyricsPage: some View {

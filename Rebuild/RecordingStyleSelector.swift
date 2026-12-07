@@ -226,7 +226,15 @@ struct RecordingStyleSelector: View {
                 )
             }
         case .cover:
-            flagshipPreview(width: width, height: height, cornerRadius: 55)
+            RecordingCoverView(
+                track: track,
+                currentLyric: currentLyric,
+                nextLyric: nil,
+                safeArea: safeArea,
+                openStyles: {},
+                openLyrics: {},
+                close: {}
+            )
         case .fullView:
             RecordingFullView(
                 track: track,
@@ -238,57 +246,20 @@ struct RecordingStyleSelector: View {
                 close: {}
             )
         case .ipod:
-            ZStack {
-                Color(white: 0.14)
-                VStack(spacing: 26) {
-                    VStack(spacing: 12) {
-                        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 500)
-                            .frame(width: width * 0.62, height: width * 0.62)
-                            .clipShape(.rect(cornerRadius: 12))
-                        Text(track.title)
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(track.artist)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.white.opacity(0.65))
-                            .lineLimit(1)
-                    }
-                    .padding(18)
-                    .frame(width: width * 0.82)
-                    .background(Color.black.opacity(0.78), in: .rect(cornerRadius: 18))
-
-                    ZStack {
-                        Circle()
-                            .fill(Color(white: 0.22))
-                            .frame(width: width * 0.56, height: width * 0.56)
-                        Circle()
-                            .fill(Color(white: 0.12))
-                            .frame(width: width * 0.21, height: width * 0.21)
-                    }
-                }
-            }
+            RecordingIpodView(
+                track: track,
+                safeArea: safeArea,
+                openStyles: {},
+                openLyrics: {},
+                close: {}
+            )
         case .bedside:
-            ZStack {
-                backdrop
-                VStack(spacing: 18) {
-                    Text("01:56")
-                        .font(.system(size: 72, weight: .thin).monospacedDigit())
-                        .foregroundStyle(.white)
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 500)
-                        .frame(width: width * 0.44, height: width * 0.44)
-                        .clipShape(.rect(cornerRadius: 20))
-                    Text(track.title)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(track.artist)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.68))
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 24)
-            }
+            RecordingBedsideView(
+                track: track,
+                safeArea: safeArea,
+                openStyles: {},
+                openLyrics: {}
+            )
         }
     }
 

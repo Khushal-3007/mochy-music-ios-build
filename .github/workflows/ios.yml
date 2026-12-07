@@ -57,7 +57,7 @@ jobs:
             build/MochyMusic.ipa.sha256
             build/MochyMusic-iOS-source.zip
       - name: Probe the live catalog and streaming audio
-        if: always()
+        if: always() && inputs.test_filter == ''
         continue-on-error: true
         timeout-minutes: 2
         run: |
@@ -103,7 +103,7 @@ jobs:
           xcodebuild -project Mochy.xcodeproj -scheme Mochy \
             -destination "platform=iOS Simulator,id=$simulator" \
             -derivedDataPath build/SimulatorData -parallel-testing-enabled NO \
-            -resultBundlePath build/SimulatorTests.xcresult "${FILTER_ARGS[@]}" test
+            -resultBundlePath build/SimulatorTests.xcresult "${FILTER_ARGS[@]}" -quiet test
       - name: Export the iPhone screenshots
         if: always()
         continue-on-error: true
@@ -121,7 +121,7 @@ jobs:
             build/screenshots/manifest.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.test_filter == ''
         with:
           name: Mochy-iOS-Simulator-Tests
           path: |

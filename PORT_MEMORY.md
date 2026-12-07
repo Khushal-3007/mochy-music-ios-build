@@ -59,3 +59,11 @@ User approved Synced Lyrics (`f0521f2`, run `47893861016`). Next screen: Turntab
 User approved Synced Lyrics (`f0521f2`) and Turntable (`f713423`, run `47900892768`). Next screen under review: Styles Selector (`01:55`–`02:06`, `02:30`–`02:35`) implemented in `Rebuild/RecordingStyleSelector.swift` as a fullscreen black overlay matching Android `PlayerSelector.kt` (header with `<` circle back button, `"Styles"` + active style subtitle, horizontally paged scaled live preview cards with neighbor peeking and 1pt border, 5pt page dots, and `Edit`/`Set` capsule buttons).
 
 User approved Styles Selector (`a148c71`, run `47911690736`). Next screen under review: Full View (`02:35`–`02:49`) implemented in `Rebuild/RecordingFullView.swift` matching Android `VideoModeScreen.kt` + `VideoModeControls.kt` (90° landscape rotation in portrait frame, blurred artwork backdrop, top-left 48×48 artwork + title/artist, top-right styles/close circle buttons, center transport, full-width bottom seek bar with lyrics chevron, left-edge volume indicator, and tap-to-toggle idle mode showing `"No video for this song. The lyrics still play here."`).
+
+User approved Full View (`05c98f9`, run `47916946432`) and requested implementing all remaining screens first before running the simulator test suite. Completed all remaining screens:
+- iPod (`Rebuild/RecordingIpodView.swift`, `02:49`–`03:14`)
+- Bedside (`Rebuild/RecordingBedsideView.swift`, `03:14`–`03:37`)
+- Cover (`Rebuild/RecordingCoverView.swift`, `03:37`–`04:01`)
+- Search & Library refinements (`Rebuild/RecordingBrowse.swift`, `04:06`–`04:48`)
+- Profile, Recap & Audio Lab / Settings (`Rebuild/RecordingProfileView.swift`, `04:48`–`10:41`)
+- Added `testIpodReview`, `testBedsideReview`, `testCoverReview`, and `testProfileAndAudioLabReview` to `UITests/MochyUITests.swift`.

@@ -117,8 +117,57 @@ final class MochyUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-fullview-page"].waitForExistence(timeout: 90))
         XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
-        Thread.sleep(forTimeInterval: 2.5)
+        Thread.sleep(forTimeInterval: 2.0)
         capture("Full view review", app)
+    }
+
+    @MainActor
+    func testIpodReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_IPOD_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-ipod-page"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
+        Thread.sleep(forTimeInterval: 2.0)
+        capture("iPod review", app)
+    }
+
+    @MainActor
+    func testBedsideReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_BEDSIDE_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-bedside-page"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
+        Thread.sleep(forTimeInterval: 2.0)
+        capture("Bedside review", app)
+    }
+
+    @MainActor
+    func testCoverReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_COVER_REVIEW"] = "1"
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-cover-page"].waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Zinda"].waitForExistence(timeout: 45))
+        Thread.sleep(forTimeInterval: 2.0)
+        capture("Cover review", app)
+    }
+
+    @MainActor
+    func testProfileAndAudioLabReview() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launch()
+        app.buttons["rebuild-tab-profile"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 15))
+        capture("Profile review", app)
+        app.buttons["rebuild-open-audiolab"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 15))
+        capture("Audio Lab review", app)
     }
 
     @MainActor

@@ -1,0 +1,307 @@
+import SwiftUI
+
+struct RecordingIpodView: View {
+    @EnvironmentObject private var player: Player
+
+    let track: Track
+    let safeArea: EdgeInsets
+    let openStyles: () -> Void
+    let openLyrics: () -> Void
+    let close: () -> Void
+
+    @State private var scrub: Double?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let wheelSize = min(width * 0.72, 278)
+
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.93, green: 0.93, blue: 0.94),
+                        Color(red: 0.85, green: 0.85, blue: 0.87),
+                        Color(red: 0.78, green: 0.78, blue: 0.80)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    Button(action: close) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Color(white: 0.25))
+                            .frame(width: 44, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, max(16, safeArea.top + 8))
+                    .accessibilityLabel("Close player")
+
+                    ipodScreen(width: width - 38)
+                        .padding(.top, 16)
+
+                    Spacer(minLength: 24)
+
+                    clickWheel(size: wheelSize)
+                        .padding(.bottom, max(34, safeArea.bottom + 24))
+                }
+                .padding(.horizontal, 19)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("rebuild-ipod-page")
+    }
+
+    private func ipodScreen(width: CGFloat) -> some View {
+        let duration = max(player.duration, track.duration ?? 0, 1)
+        let current = scrub ?? player.position
+        let progress = min(max(current / duration, 0), 1)
+        let remaining = max(0, duration - current)
+
+        return VStack(spacing: 0) {
+            // Classic iPod top status bar
+            HStack {
+                Text("Now Playing")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(white: 0.14))
+                Spacer()
+                HStack(spacing: 6) {
+                    Image(systemName: player.playing ? "play.fill" : "pause.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color(red: 0.22, green: 0.56, blue: 0.96))
+                    // Classic green battery glyph
+                    HStack(spacing: 1) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .strokeBorder(Color(white: 0.35), lineWidth: 1)
+                            .frame(width: 20, height: 10)
+                            .overlay(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(red: 0.54, green: 0.88, blue: 0.36), Color(red: 0.31, green: 0.72, blue: 0.16)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .padding(1.5)
+                                    .frame(width: 15)
+                            }
+                        Rectangle()
+                            .fill(Color(white: 0.35))
+                            .frame(width: 2, height: 4)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background(
+                LinearGradient(
+                    colors: [Color(white: 0.95), Color(white: 0.82)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color(white: 0.68)).frame(height: 1)
+            }
+
+            // Main content area: 3D tilted cover art + reflection on left, metadata on right
+            HStack(spacing: 14) {
+                VStack(spacing: 0) {
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 480)
+                        .frame(width: 118, height: 118)
+                        .clipShape(.rect(cornerRadius: 2))
+                        .shadow(color: .black.opacity(0.22), radius: 6, y: 4)
+                        .rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+
+                    // Subtle mirror reflection
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240)
+                        .frame(width: 118, height: 26)
+                        .scaleEffect(y: -1)
+                        .clipped()
+                        .opacity(0.22)
+                        .mask(
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        )
+                        .rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                }
+                .padding(.leading, 14)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color(white: 0.08))
+                        .lineLimit(2)
+                    Text(track.artist)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(white: 0.42))
+                        .lineLimit(1)
+                    if let album = track.album, !album.isEmpty {
+                        Text(album)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(Color(white: 0.50))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.trailing, 12)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 18)
+
+            Spacer(minLength: 10)
+
+            // Glossy progress bar
+            HStack(spacing: 10) {
+                Text(clock(current))
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundStyle(Color(white: 0.14))
+
+                GeometryReader { bar in
+                    let barWidth = max(1, bar.size.width)
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(white: 0.82), Color(white: 0.94)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(height: 11)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 3)
+                                    .strokeBorder(Color(white: 0.68), lineWidth: 0.75)
+                            }
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.52, green: 0.78, blue: 1.0),
+                                        Color(red: 0.24, green: 0.56, blue: 0.95)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: max(8, barWidth * progress), height: 11)
+                    }
+                    .frame(height: 22)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                        let fraction = min(max(value.location.x / barWidth, 0), 1)
+                        scrub = fraction * duration
+                    }.onEnded { value in
+                        let fraction = min(max(value.location.x / barWidth, 0), 1)
+                        scrub = nil
+                        player.seek(fraction * duration)
+                    })
+                }
+                .frame(height: 22)
+
+                Text("-" + clock(remaining))
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundStyle(Color(white: 0.14))
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 12)
+        }
+        .frame(width: width, height: 248)
+        .background(Color.white)
+        .clipShape(.rect(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color(white: 0.24), lineWidth: 2.5)
+        }
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+    }
+
+    private func clickWheel(size: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(Color(white: 0.98))
+                .frame(width: size, height: size)
+                .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
+                .overlay {
+                    Circle().strokeBorder(Color(white: 0.84), lineWidth: 1)
+                }
+
+            // MENU (top)
+            Button(action: openStyles) {
+                Text("MENU")
+                    .font(.system(size: 13, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Color(white: 0.56))
+                    .padding(14)
+            }
+            .buttonStyle(.plain)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(.top, 10)
+            .accessibilityLabel("Styles")
+
+            // Play / Pause (bottom)
+            Button { player.toggle() } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "play.fill")
+                    Image(systemName: "pause.fill")
+                }
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color(white: 0.56))
+                .padding(14)
+            }
+            .buttonStyle(.plain)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 10)
+            .accessibilityLabel(player.playing ? "Pause" : "Play")
+
+            // Previous (left)
+            Button { player.previous() } label: {
+                Image(systemName: "backward.end.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(white: 0.56))
+                    .padding(14)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 12)
+
+            // Next (right)
+            Button { player.next() } label: {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(white: 0.56))
+                    .padding(14)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 12)
+
+            // Center select button (opens lyrics)
+            Button(action: openLyrics) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.88), Color(white: 0.80)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: size * 0.35, height: size * 0.35)
+                    .overlay {
+                        Circle().strokeBorder(Color(white: 0.74), lineWidth: 1)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Lyrics")
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int32.max) else { return "00:00" }
+        let value = Int(seconds)
+        return String(format: "%02d:%02d", value / 60, value % 60)
+    }
+}

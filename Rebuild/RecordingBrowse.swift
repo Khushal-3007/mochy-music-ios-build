@@ -39,10 +39,39 @@ struct RecordingSearch: View {
                 }
                 if submitted.isEmpty {
                     if let history = library.data.recentSearches, !history.isEmpty {
-                        Text("Search history").font(.headline)
-                        ForEach(history.prefix(5), id: \.self) { term in
-                            Button { submit(term) } label: { Label(term, systemImage: "clock") }
-                                .buttonStyle(.plain)
+                        Text("Search history").font(.system(size: 18, weight: .bold))
+                        ForEach(history.prefix(6), id: \.self) { term in
+                            HStack(spacing: 12) {
+                                Button { submit(term) } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "clock.arrow.circlepath")
+                                            .font(.system(size: 15))
+                                            .foregroundStyle(.secondary)
+                                        Text(term)
+                                            .font(.system(size: 15))
+                                            .foregroundStyle(.white)
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                Button {
+                                    library.change { $0.recentSearches?.removeAll { $0 == term } }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 28, height: 28)
+                                }.buttonStyle(.plain)
+                                Button {
+                                    query = term
+                                    focused = true
+                                } label: {
+                                    Image(systemName: "arrow.up.left")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 28, height: 28)
+                                }.buttonStyle(.plain)
+                            }
                         }
                     }
                     ForEach(moodGroups, id: \.self) { group in
@@ -177,11 +206,19 @@ struct RecordingLibrary: View {
                                     $0.source == .local || library.data.downloads[$0.id] != nil
                                 })
                             }
+                            filterChip("Cached") {
+                                RecordingTrackList(title: "Cached", tracks: songs.filter { library.data.downloads[$0.id] != nil })
+                            }
                             filterChip("History") {
                                 RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
                             }
                         }
-                        filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
+                        HStack(spacing: 7) {
+                            filterChip("Genres") {
+                                RecordingGroupList(title: "Genres", groups: Dictionary(grouping: songs.filter { !($0.album ?? "").isEmpty }, by: { $0.album ?? "Other" }))
+                            }
+                            filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
+                        }
                     }.padding(.top, 13)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                         tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
@@ -438,49 +475,6 @@ struct RecordingCollection: View {
         .task {
             do { data = try await Catalog.browsePage(collection) }
             catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-        }
-    }
-}
-
-struct RecordingProfile: View {
-    @EnvironmentObject private var player: Player
-    @EnvironmentObject private var library: Library
-    @AppStorage("username") private var username = ""
-    @State private var editing = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                RecordingHeader(title: "Settings")
-                Button { editing = true } label: {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Hello again, \(username.nonEmpty ?? "Listener")!")
-                            .font(.system(size: 24, weight: .bold)).tracking(-0.8)
-                        Label(username.nonEmpty ?? "Edit profile", systemImage: "person.crop.circle.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel()
-                }.buttonStyle(.plain)
-                let total = Int(library.data.listeningSeconds ?? 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(total / 3600) h \(total / 60 % 60) m")
-                        .font(.system(size: 29, weight: .bold)).monospacedDigit()
-                    Text("Total listening time").font(.footnote).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel()
-                if let recap = RecordingRecapData(library: library.data, component: .month) {
-                    RecordingScratchCard(recap: recap)
-                }
-                Toggle("Autoplay", isOn: $player.autoplay).padding(15).recordingPanel()
-                Toggle("Shuffle", isOn: $player.shuffle).padding(15).recordingPanel()
-                NavigationLink { RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] }) } label: {
-                    Label("History", systemImage: "clock").frame(maxWidth: .infinity, alignment: .leading).padding(15).recordingPanel()
-                }.buttonStyle(.plain)
-                Link("Mochy Music source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
-                    .font(.footnote).foregroundStyle(.secondary)
-            }.padding(.horizontal, 23).padding(.top, 5)
-        }
-        .alert("Edit profile", isPresented: $editing) {
-            TextField("Display name", text: $username)
-            Button("Done") {}
         }
     }
 }
