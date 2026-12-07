@@ -13,6 +13,10 @@ on:
         description: Retain a video of the simulator interaction suite
         type: boolean
         default: false
+      test_filter:
+        description: Optional xcodebuild -only-testing filter
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -91,10 +95,15 @@ jobs:
             }
             trap stop_recording EXIT
           fi
+          TEST_FILTER="${{ inputs.test_filter }}"
+          FILTER_ARGS=()
+          if [[ -n "$TEST_FILTER" ]]; then
+            FILTER_ARGS+=("-only-testing:$TEST_FILTER")
+          fi
           xcodebuild -project Mochy.xcodeproj -scheme Mochy \
             -destination "platform=iOS Simulator,id=$simulator" \
             -derivedDataPath build/SimulatorData -parallel-testing-enabled NO \
-            -resultBundlePath build/SimulatorTests.xcresult test
+            -resultBundlePath build/SimulatorTests.xcresult "${FILTER_ARGS[@]}" test
       - name: Export the iPhone screenshots
         if: always()
         continue-on-error: true

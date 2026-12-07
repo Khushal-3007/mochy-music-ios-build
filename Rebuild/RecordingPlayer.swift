@@ -114,13 +114,16 @@ struct RecordingPlayer: View {
     }
 
     private var playerBackdrop: some View {
-        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
+        ZStack {
+            Color.black
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
             .scaleEffect(1.25).blur(radius: 45).saturation(1.15)
             .overlay {
                 LinearGradient(colors: [.black.opacity(0.10), .black.opacity(0.26), .black.opacity(0.42)],
                                startPoint: .top, endPoint: .bottom)
             }
-            .ignoresSafeArea()
+        }
+        .ignoresSafeArea()
     }
 
     private func cover(width: CGFloat, height: CGFloat) -> some View {

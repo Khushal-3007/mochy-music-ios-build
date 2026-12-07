@@ -50,40 +50,39 @@ struct RecordingShell: View {
     @Namespace private var tabMotion
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            NavigationStack {
-                Group {
-                    switch tab {
-                    case .home: RecordingHome(openProfile: { select(.profile) })
-                    case .search: RecordingSearch(openProfile: { select(.profile) })
-                    case .library: RecordingLibrary(openProfile: { select(.profile) })
-                    case .profile: RecordingProfile()
+        ZStack {
+            GeometryReader { geometry in
+                ZStack(alignment: .bottom) {
+                    NavigationStack {
+                        Group {
+                            switch tab {
+                            case .home: RecordingHome(openProfile: { select(.profile) })
+                            case .search: RecordingSearch(openProfile: { select(.profile) })
+                            case .library: RecordingLibrary(openProfile: { select(.profile) })
+                            case .profile: RecordingProfile()
+                            }
+                        }
+                        .toolbar(.hidden, for: .navigationBar)
                     }
-                }
-                .toolbar(.hidden, for: .navigationBar)
-            }
-            .id(tab)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: player.track == nil ? 76 : 146)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityHidden(expanded)
+                    .id(tab)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        Color.clear.frame(height: player.track == nil ? 76 : 146)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if !expanded { chrome }
+                    if !expanded { chrome }
+                }
+                .background(Color.black.ignoresSafeArea())
+                .onAppear { safeInsets = geometry.safeAreaInsets }
+                .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }
+            }
+            .accessibilityHidden(expanded)
 
             if expanded, let track = player.track {
                 RecordingPlayer(track: track, safeArea: safeInsets, coverMotion: coverMotion) { setPlayer(false) }
                     .ignoresSafeArea()
                     .transition(.opacity)
                     .zIndex(2)
-            }
-        }
-        .background {
-            Color.black.ignoresSafeArea()
-            GeometryReader { safe in
-                Color.clear
-                    .onAppear { safeInsets = safe.safeAreaInsets }
-                    .onChange(of: safe.safeAreaInsets, initial: true) { _, value in safeInsets = value }
             }
         }
         .tint(.white)

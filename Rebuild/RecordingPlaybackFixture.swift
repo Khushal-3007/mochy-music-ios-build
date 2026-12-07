@@ -68,13 +68,13 @@ enum RecordingPlaybackFixture {
         let url = directory.appending(path: title + ".wav")
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let frames = AVAudioFrameCount(durationSeconds * sampleRate)
+        let chunkFrames = AVAudioFrameCount(sampleRate)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunkFrames),
               let samples = buffer.floatChannelData?[0] else { throw MusicError.invalidData }
 
-        buffer.frameLength = frames
-        for frame in 0..<Int(frames) {
+        buffer.frameLength = chunkFrames
+        for frame in 0..<Int(chunkFrames) {
             samples[frame] = Float(sin(2 * .pi * frequency * Double(frame) / sampleRate) * 0.035)
         }
 
@@ -86,7 +86,7 @@ enum RecordingPlaybackFixture {
                 AVLinearPCMBitDepthKey: 16,
                 AVLinearPCMIsFloatKey: false,
             ])
-            try output.write(from: buffer)
+            for _ in 0..<max(1, Int(durationSeconds)) { try output.write(from: buffer) }
         }
         try await library.importDocument(url)
         guard let id = library.data.saved.first, let track = library.data.tracks[id] else { throw MusicError.invalidData }

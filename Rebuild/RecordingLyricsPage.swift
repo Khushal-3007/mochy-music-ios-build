@@ -251,16 +251,15 @@ struct RecordingLyricsPage: View {
             .padding(.horizontal, 24)
 
             seekLine.padding(.horizontal, 24).padding(.top, 14)
-            transport.padding(.top, 79)
+            transport.padding(.top, 32)
 
             if let next = upNext {
-                nextCard(next).padding(.top, 119)
+                nextCard(next).padding(.top, 32)
             } else {
-                Spacer().frame(height: 20)
+                Spacer().frame(height: max(18, safeArea.bottom + 8))
             }
         }
         .foregroundStyle(.white)
-        .padding(.bottom, 20)
     }
 
     private var upNext: Track? {
@@ -269,7 +268,7 @@ struct RecordingLyricsPage: View {
     }
 
     private func nextCard(_ next: Track) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18)
+        let shape = RoundedRectangle(cornerRadius: 20)
         return Button(action: openQueue) {
             HStack(spacing: 10) {
                 RecordingArt(url: next.artwork, fileName: next.filename, pixels: 160)
@@ -289,10 +288,11 @@ struct RecordingLyricsPage: View {
             .padding(.horizontal, 14)
             .padding(.top, 9)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: 58, alignment: .top)
-            .background(.white.opacity(0.05), in: shape)
+            .frame(height: 52, alignment: .top)
+            .background(.white.opacity(0.04), in: shape)
             .overlay { shape.strokeBorder(.white.opacity(0.09), lineWidth: 1.1) }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
+            .padding(.bottom, max(12, safeArea.bottom - 10))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
