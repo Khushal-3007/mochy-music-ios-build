@@ -148,7 +148,7 @@ struct RecordingFullView: View {
                                     .accessibilityLabel("Lyrics")
                                 }
 
-                                let duration = max(player.duration, track.duration, 1)
+                                let duration = max(player.duration, track.duration ?? 0, 1)
                                 let current = scrub ?? player.position
                                 let progress = min(max(current / duration, 0), 1)
 
