@@ -199,6 +199,7 @@ struct RecordingPlayer: View {
             Button { player.previous() } label: { Image(systemName: "backward.fill") }.accessibilityLabel("Previous track")
             Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill") }
                 .accessibilityLabel(player.playing ? "Pause" : "Play")
+                .accessibilityIdentifier("rebuild-player-transport")
             Button { player.next() } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Next track")
         }
         .font(.system(size: 36, weight: .heavy))

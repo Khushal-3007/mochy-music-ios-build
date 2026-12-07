@@ -45,8 +45,10 @@ final class MochyUITests: XCTestCase {
         let track = app.staticTexts["rebuild-track-title"]
         XCTAssertTrue(track.waitForExistence(timeout: 8))
         XCTAssertEqual(track.label, "Fixture first")
-        let pause = app.buttons["Pause"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 8))
+        let pause = app.buttons["rebuild-player-transport"]
+        let playing = expectation(for: NSPredicate(format: "exists == true AND label == %@", "Pause"),
+                                  evaluatedWith: pause)
+        wait(for: [playing], timeout: 8)
         pause.tap()
         capture("Rebuilt player", app)
         app.buttons["Lyrics"].tap()
@@ -57,7 +59,9 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Fixture next"].waitForExistence(timeout: 5))
         app.staticTexts["Fixture next"].tap()
         app.buttons["Done"].tap()
-        XCTAssertEqual(track.label, "Fixture next")
+        let next = expectation(for: NSPredicate(format: "exists == true AND label == %@", "Fixture next"),
+                               evaluatedWith: track)
+        wait(for: [next], timeout: 8)
     }
 
     @MainActor
