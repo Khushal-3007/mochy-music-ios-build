@@ -23,37 +23,57 @@ enum RecordingPlaybackFixture {
         if !lyricsReview, player.track?.title == "Fixture first" { return }
 
         do {
-            let references = try? await Catalog.find("Zinda Bhaag Milkha Bhaag Siddharth Mahadevan", filter: .songs)
-            let reference = references?.compactMap(\.track).first(where: {
-                $0.title.localizedCaseInsensitiveContains("Zinda") && $0.artwork != nil
-            }) ?? references?.compactMap(\.track).first(where: { $0.artwork != nil })
+            let artwork = await referenceArtwork()
 
             if lyricsReview {
                 var first = try await createRecording("Zinda", frequency: 220, durationSeconds: 28, sampleRate: 16_000, library: library)
                 first.title = "Zinda"
                 first.artist = "Shankar Ehsaan Loy, Siddharth Mahadevan"
                 first.duration = 210
-                first.artwork = reference?.artwork
+                first.artwork = artwork
 
                 var second = try await createRecording("Bhaag Milkha Bhaag (Rock Version)", frequency: 330, durationSeconds: 28, sampleRate: 16_000, library: library)
                 second.title = "Bhaag Milkha Bhaag (Rock Version)"
                 second.artist = "Shankar - Ehsaan - Loy"
                 second.duration = 210
-                second.artwork = reference?.artwork
+                second.artwork = artwork
 
                 library.storeLyrics(zindaLRC, source: "Synced lyrics", attribution: nil, trackID: first.id)
                 player.start(first, in: [first, second])
+                // the item needs a moment before a seek sticks
+                try? await Task.sleep(for: .seconds(2))
                 player.seek(13.0)
             } else {
                 var first = try await createRecording("Fixture first", frequency: 220, durationSeconds: 28, sampleRate: 16_000, library: library)
                 let second = try await createRecording("Fixture next", frequency: 330, durationSeconds: 28, sampleRate: 16_000, library: library)
-                first.artwork = reference?.artwork
+                first.artwork = artwork
                 library.storeLyrics("[00:00.00]First synchronized line\n[00:02.00]Second synchronized line",
                                     source: "Simulator fixture", attribution: nil, trackID: first.id)
                 player.start(first, in: [first, second])
             }
         } catch {
             player.error = error.localizedDescription
+        }
+    }
+
+    /// The catalog lookup is bounded: an unresolved request used to hold the whole fixture, so the
+    /// review app sat on an empty screen until the test gave up waiting for it.
+    private static func referenceArtwork() async -> URL? {
+        await withTaskGroup(of: URL?.self) { group in
+            group.addTask {
+                guard let found = try? await Catalog.find("Zinda Bhaag Milkha Bhaag Siddharth Mahadevan",
+                                                           filter: .songs) else { return nil }
+                let tracks = found.compactMap(\.track)
+                return (tracks.first { $0.title.localizedCaseInsensitiveContains("Zinda") && $0.artwork != nil }
+                        ?? tracks.first { $0.artwork != nil })?.artwork
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(6))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
         }
     }
 
