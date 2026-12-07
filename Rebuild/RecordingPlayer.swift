@@ -246,18 +246,27 @@ struct RecordingPlayer: View {
     }
 
     @ViewBuilder private var lyricsLayout: some View {
-        HStack {
-            Button { toLyrics(false) } label: { RecordingTrackLabel(track: track) }
-                .buttonStyle(.plain).accessibilityLabel("Back to cover")
+        HStack(spacing: 14) {
+            Button { toLyrics(false) } label: {
+                HStack(spacing: 14) {
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 230)
+                        .frame(width: 54, height: 54).clipShape(.rect(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(track.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                        Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.67)).lineLimit(1)
+                    }
+                }
+            }.buttonStyle(.plain).accessibilityLabel("Back to cover")
+            Spacer()
             Menu {
                 Button("Lyrics earlier by 0.25 s") { adjustLyrics(-0.25) }
                 Button("Lyrics later by 0.25 s") { adjustLyrics(0.25) }
                 Button("Reset timing") { adjustLyrics(-timingOffset) }
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 32, height: 32)
-            }.accessibilityLabel("Lyrics options")
-        }.padding(.horizontal, 21)
-        seekLine.padding(.top, 4)
+            } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
+                .foregroundStyle(.white.opacity(0.50))
+                .accessibilityLabel("Lyrics options")
+        }.padding(.horizontal, 28)
+         .padding(.bottom, 20)
         if readingLyrics {
             Spacer()
             ProgressView("Loading lyrics")
@@ -276,6 +285,13 @@ struct RecordingPlayer: View {
                 }
             }
         }
+        VStack(spacing: 14) {
+            seekLine
+            transport
+        }
+        .foregroundStyle(.white)
+        .opacity(0.43)
+        .padding(.bottom, 18)
     }
 
     private var options: some View {
@@ -295,6 +311,13 @@ struct RecordingPlayer: View {
             }.padding(18).frame(maxWidth: 550).background(.regularMaterial, in: .rect(cornerRadius: 23))
                 .padding(.horizontal, 20).padding(.bottom, 10)
         }
+        VStack(spacing: 14) {
+            seekLine
+            transport
+        }
+        .foregroundStyle(.white)
+        .opacity(0.43)
+        .padding(.bottom, 18)
     }
 
     private func option(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -380,6 +403,13 @@ struct RecordingPlayer: View {
             try? await Task.sleep(for: .milliseconds(620))
             withAnimation(.easeOut(duration: 0.25)) { heart = false }
         }
+        VStack(spacing: 14) {
+            seekLine
+            transport
+        }
+        .foregroundStyle(.white)
+        .opacity(0.43)
+        .padding(.bottom, 18)
     }
 
     private func toLyrics(_ active: Bool) {
@@ -393,6 +423,13 @@ struct RecordingPlayer: View {
             adjustments[track.id] = timingOffset
             $0.lyricOffsets = adjustments
         }
+        VStack(spacing: 14) {
+            seekLine
+            transport
+        }
+        .foregroundStyle(.white)
+        .opacity(0.43)
+        .padding(.bottom, 18)
     }
 
     private func clock(_ seconds: Double) -> String {
@@ -412,7 +449,7 @@ struct RecordingTimedLyrics: View {
         let active = lyrics.activeIndex(at: time)
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
+                LazyVStack(alignment: .leading, spacing: 30) {
                     if active == nil {
                         HStack(spacing: 7) {
                             ForEach(0..<3) { dot in
@@ -423,16 +460,18 @@ struct RecordingTimedLyrics: View {
                     ForEach(lyrics.lines) { line in
                         Button { seek(line.seconds) } label: {
                             lineText(line, current: active == line.id)
-                                .font(.system(size: line.background ? 20 : 29, weight: .bold)).tracking(-0.94)
+                                .font(.system(size: line.background ? 20 : 29, weight: .bold)).tracking(-1.07)
+                                .blur(radius: active == line.id ? 0 : 1.1)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                         .id(line.id)
                     }
-                }.padding(.horizontal, 22).padding(.vertical, 80)
+                }.padding(.horizontal, 28).padding(.top, 64).padding(.bottom, 95)
             }
             .scrollIndicators(.hidden)
+            .mask { LinearGradient(stops: [.init(color: .white, location: 0.71), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .onChange(of: active, initial: true) { _, id in
                 if let id {
                     withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.91)) {
@@ -441,6 +480,13 @@ struct RecordingTimedLyrics: View {
                 }
             }
         }
+        VStack(spacing: 14) {
+            seekLine
+            transport
+        }
+        .foregroundStyle(.white)
+        .opacity(0.43)
+        .padding(.bottom, 18)
     }
 
     private func lineText(_ line: LyricLine, current: Bool) -> Text {

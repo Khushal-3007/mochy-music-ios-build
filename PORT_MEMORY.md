@@ -43,3 +43,5 @@ Verified rebuild package 72360b649ab9c1de43d67c6fa4f1d6082becb96d from public ru
 Home remains the only screen in the approval cycle. First candidate 29ee5a0 was rejected for its top bar, navigation glass and hero handoff. Candidate 9a01e4779ed3e127f7c529eb24233aababe52dbe uses an edge-to-edge Home hero, the pinned Android navigation glyphs over a native frosted capsule, and a 24-step bottom shade above the Gacha artwork. Its review fixture restores a paused track when available. Compare run 47822932388 against the last frame around 10:46 and wait for explicit Home approval.
 
 User approved Home 9a01e47 and requested the next screen. Flagship only, matching recording 01:17. Await explicit approval before other screens.
+
+User approved Flagship fdb7b2d and requested the next screen. This batch covers synced lyrics at 01:33. Await approval before moving on.
