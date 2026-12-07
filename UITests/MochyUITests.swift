@@ -171,6 +171,90 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testInteractiveBehaviorAndBottomScrollClearance() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] = "1"
+        app.launch()
+
+        let openPlayer = app.buttons["Open player"]
+        XCTAssertTrue(openPlayer.waitForExistence(timeout: 15))
+
+        // 1. Verify bottom content on Library scrolls completely above navbar + mini-player and is hittable
+        app.buttons["rebuild-tab-library"].tap()
+        let newPlaylist = app.buttons["New playlist"].firstMatch
+        XCTAssertTrue(newPlaylist.waitForExistence(timeout: 8))
+        app.swipeUp()
+        XCTAssertTrue(newPlaylist.isHittable, "Bottom Library button must clear navbar + mini-player")
+
+        // 2. Verify bottom content on Profile scrolls completely above navbar + mini-player and is hittable
+        app.buttons["rebuild-tab-profile"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 8))
+        app.swipeUp()
+        let settingsBtn = app.buttons["rebuild-open-settings"].firstMatch
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsBtn.isHittable, "Bottom Settings card on Profile must clear navbar + mini-player")
+        settingsBtn.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // 3. Verify Audio Lab interactive controls
+        let audioLabBtn = app.buttons["rebuild-open-audiolab"].firstMatch
+        XCTAssertTrue(audioLabBtn.waitForExistence(timeout: 5))
+        audioLabBtn.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 8))
+        app.buttons["Studio"].tap()
+        app.buttons["Original"].tap()
+        app.buttons["Equalizer"].tap()
+        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+
+        // 4. Open Flagship player, test timeline scrub, play/pause, and Styles Selector switching
+        openPlayer.tap()
+        let title = app.staticTexts["rebuild-track-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        let transport = app.buttons["rebuild-player-transport"]
+        XCTAssertTrue(transport.waitForExistence(timeout: 5))
+        transport.tap()
+
+        // Scrub timeline via drag on Playback position slider
+        let slider = app.otherElements["Playback position"]
+        if slider.waitForExistence(timeout: 5) {
+            let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+            let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+
+        // Open Styles Selector via Playback options -> Styles
+        app.buttons["Playback options"].tap()
+        let stylesOption = app.buttons["Styles"].firstMatch
+        XCTAssertTrue(stylesOption.waitForExistence(timeout: 5))
+        stylesOption.tap()
+        let selector = app.descendants(matching: .any)["rebuild-styles-selector"]
+        XCTAssertTrue(selector.waitForExistence(timeout: 8))
+
+        // Swipe to Turntable and tap Set
+        selector.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Turntable"].waitForExistence(timeout: 5))
+        app.buttons["rebuild-styles-set"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-turntable-page"].waitForExistence(timeout: 8))
+
+        // Switch from Turntable -> Full View and verify tap-to-hide controls
+        app.buttons["Playback options"].tap()
+        app.buttons["Styles"].firstMatch.tap()
+        XCTAssertTrue(selector.waitForExistence(timeout: 8))
+        selector.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Full view"].waitForExistence(timeout: 5))
+        app.buttons["rebuild-styles-set"].tap()
+        let fullView = app.descendants(matching: .any)["rebuild-fullview-page"]
+        XCTAssertTrue(fullView.waitForExistence(timeout: 8))
+        fullView.tap()
+        XCTAssertTrue(app.staticTexts["No video for this song. The lyrics still play here."].waitForExistence(timeout: 5))
+        fullView.tap()
+        XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func capture(_ name: String, _ app: XCUIApplication) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = name

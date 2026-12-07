@@ -52,26 +52,24 @@ struct RecordingShell: View {
     var body: some View {
         ZStack {
             GeometryReader { geometry in
-                ZStack(alignment: .bottom) {
-                    NavigationStack {
-                        Group {
-                            switch tab {
-                            case .home: RecordingHome(openProfile: { select(.profile) })
-                            case .search: RecordingSearch(openProfile: { select(.profile) })
-                            case .library: RecordingLibrary(openProfile: { select(.profile) })
-                            case .profile: RecordingProfile()
-                            }
+                NavigationStack {
+                    Group {
+                        switch tab {
+                        case .home: RecordingHome(openProfile: { select(.profile) })
+                        case .search: RecordingSearch(openProfile: { select(.profile) })
+                        case .library: RecordingLibrary(openProfile: { select(.profile) })
+                        case .profile: RecordingProfile()
                         }
-                        .toolbar(.hidden, for: .navigationBar)
                     }
-                    .id(tab)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        Color.clear.frame(height: player.track == nil ? 76 : 146)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    if !expanded { chrome }
+                    .toolbar(.hidden, for: .navigationBar)
                 }
+                .id(tab)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !expanded {
+                        chrome
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
                 .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }

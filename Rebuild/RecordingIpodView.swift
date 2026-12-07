@@ -10,6 +10,7 @@ struct RecordingIpodView: View {
     let close: () -> Void
 
     @State private var scrub: Double?
+    @State private var lastWheelAngle: Double?
 
     var body: some View {
         GeometryReader { proxy in
@@ -227,6 +228,29 @@ struct RecordingIpodView: View {
                 .overlay {
                     Circle().strokeBorder(Color(white: 0.84), lineWidth: 1)
                 }
+                .gesture(
+                    DragGesture(minimumDistance: 12).onChanged { value in
+                        let center = CGPoint(x: size / 2, y: size / 2)
+                        let dx = value.location.x - center.x
+                        let dy = value.location.y - center.y
+                        let radius = hypot(dx, dy)
+                        guard radius >= size * 0.18 else { return }
+                        let angle = atan2(dy, dx)
+                        let duration = max(player.duration, track.duration ?? 0, 1)
+                        if let prev = lastWheelAngle {
+                            var delta = angle - prev
+                            if delta > .pi { delta -= 2 * .pi }
+                            if delta < -.pi { delta += 2 * .pi }
+                            let base = scrub ?? player.position
+                            scrub = min(max(base + (delta / (2 * .pi)) * 40.0, 0), duration)
+                        }
+                        lastWheelAngle = angle
+                    }.onEnded { _ in
+                        if let scrub { player.seek(scrub) }
+                        scrub = nil
+                        lastWheelAngle = nil
+                    }
+                )
 
             // MENU (top)
             Button(action: openStyles) {
