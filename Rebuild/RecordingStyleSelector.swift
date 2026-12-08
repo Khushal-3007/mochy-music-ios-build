@@ -148,9 +148,19 @@ struct RecordingStyleSelector: View {
     private var pageDots: some View {
         HStack(spacing: 6) {
             ForEach(RecordingPlayerStyle.allCases) { item in
-                Circle()
-                    .fill(.white.opacity(item == activeStyle ? 1.0 : 0.32))
-                    .frame(width: 5, height: 5)
+                Button {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        focusedStyle = item
+                    }
+                } label: {
+                    Circle()
+                        .fill(.white.opacity(item == activeStyle ? 1.0 : 0.32))
+                        .frame(width: 5, height: 5)
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("rebuild-style-dot-" + item.rawValue)
             }
         }
     }
