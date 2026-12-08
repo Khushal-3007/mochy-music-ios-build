@@ -81,6 +81,7 @@ struct RecordingStyleSelector: View {
                                     scale: cardScale
                                 )
                                 .id(item)
+                                .accessibilityIdentifier("rebuild-style-card-" + item.rawValue)
                                 .onTapGesture {
                                     withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                                         focusedStyle = item
@@ -90,7 +91,7 @@ struct RecordingStyleSelector: View {
                         }
                         .scrollTargetLayout()
                     }
-                    .scrollTargetBehavior(.viewAligned)
+                    .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
                     .scrollPosition(id: $focusedStyle)
                     .contentMargins(.horizontal, sideInset, for: .scrollContent)
                     .frame(height: cardHeight)
@@ -138,6 +139,7 @@ struct RecordingStyleSelector: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.60))
                     .contentTransition(.numericText())
+                    .accessibilityIdentifier("rebuild-style-active")
             }
         }
         .frame(height: 40)
