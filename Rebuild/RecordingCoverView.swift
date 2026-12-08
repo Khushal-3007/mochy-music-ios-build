@@ -121,6 +121,7 @@ struct RecordingCoverView: View {
                             }
                             .buttonStyle(.plain)
                             .padding(.trailing, 18)
+                            .accessibilityLabel("Close player")
                         }
                     }
                 }

@@ -256,7 +256,7 @@ final class MochyUITests: XCTestCase {
         fullView.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
         XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
 
-        // Switch from Full View -> iPod and test MENU -> Styles, then Bedside
+        // Switch from Full View -> iPod and test MENU -> Styles, then Bedside -> Cover
         app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
         app.buttons["rebuild-style-dot-iPod"].tap()
@@ -269,6 +269,21 @@ final class MochyUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Bedside")
         app.buttons["rebuild-styles-set"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-bedside-page"].waitForExistence(timeout: 8))
+
+        // Switch to Cover via Bedside long-press and verify Cover screen + close back to tabs
+        let bedside = app.descendants(matching: .any)["rebuild-bedside-page"]
+        bedside.press(forDuration: 0.8)
+        XCTAssertTrue(selector.waitForExistence(timeout: 8))
+        app.buttons["rebuild-style-dot-Cover"].tap()
+        XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Cover")
+        app.buttons["rebuild-styles-set"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-cover-page"].waitForExistence(timeout: 8))
+
+        // Close player and verify Search tab scroll clearance
+        app.buttons["Close player"].firstMatch.tap()
+        app.buttons["rebuild-tab-search"].tap()
+        XCTAssertTrue(app.textFields["rebuild-search"].waitForExistence(timeout: 8))
+        app.swipeUp()
     }
 
     @MainActor
