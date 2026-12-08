@@ -236,8 +236,14 @@ final class MochyUITests: XCTestCase {
         let selector = app.descendants(matching: .any)["rebuild-styles-selector"]
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
 
+        let swipeCarouselLeft = {
+            let start = selector.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            let end = selector.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+
         // Swipe to Turntable and tap Set
-        selector.swipeLeft()
+        swipeCarouselLeft()
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Turntable")
         app.buttons["rebuild-styles-set"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-turntable-page"].waitForExistence(timeout: 8))
@@ -246,7 +252,7 @@ final class MochyUITests: XCTestCase {
         app.buttons["Playback options"].tap()
         app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
-        selector.swipeLeft()
+        swipeCarouselLeft()
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Full view")
         app.buttons["rebuild-styles-set"].tap()
         let fullView = app.descendants(matching: .any)["rebuild-fullview-page"]
@@ -259,13 +265,13 @@ final class MochyUITests: XCTestCase {
         // Switch from Full View -> iPod and test MENU -> Styles, then Bedside
         app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
-        selector.swipeLeft()
+        swipeCarouselLeft()
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "iPod")
         app.buttons["rebuild-styles-set"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-ipod-page"].waitForExistence(timeout: 8))
         app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
-        selector.swipeLeft()
+        swipeCarouselLeft()
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Bedside")
         app.buttons["rebuild-styles-set"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-bedside-page"].waitForExistence(timeout: 8))
