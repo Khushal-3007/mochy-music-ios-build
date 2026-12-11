@@ -280,7 +280,7 @@ struct RecordingPlayer: View {
             .accessibilityLabel("Playback position")
             .tint(.white) }
             HStack {
-                Text(clock(scrub ?? player.position))
+                Text(clock(scrub ?? player.position)).accessibilityIdentifier("rebuild-player-elapsed")
                 Spacer()
                 Text(clock(player.duration))
             }.font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -309,6 +309,7 @@ struct RecordingPlayer: View {
         }
         .frame(height: 22)
         .accessibilityLabel("Playback position")
+        .accessibilityIdentifier("rebuild-flagship-seek")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: player.seek(player.position + 5)

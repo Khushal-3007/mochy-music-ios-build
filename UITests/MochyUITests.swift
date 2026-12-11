@@ -164,6 +164,15 @@ final class MochyUITests: XCTestCase {
         app.launch()
         app.buttons["rebuild-tab-profile"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 15))
+        let profileCode = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "PROFILE USR#")).firstMatch
+        XCTAssertTrue(profileCode.waitForExistence(timeout: 5))
+        let originalCode = profileCode.label
+        XCTAssertTrue(originalCode.range(of: #"^PROFILE USR#[0-9A-F]{12}$"#, options: .regularExpression) != nil)
+        app.terminate()
+        app.launch()
+        app.buttons["rebuild-tab-profile"].tap()
+        XCTAssertTrue(profileCode.waitForExistence(timeout: 5))
+        XCTAssertEqual(profileCode.label, originalCode)
         capture("Profile review", app)
         app.buttons["rebuild-open-audiolab"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 15))
@@ -218,15 +227,18 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 8))
         let transport = app.buttons["rebuild-player-transport"]
         XCTAssertTrue(transport.waitForExistence(timeout: 5))
-        transport.tap()
+        if transport.label == "Pause" { transport.tap() }
 
-        // Scrub timeline via drag on Playback position slider
-        let slider = app.otherElements["Playback position"]
-        if slider.waitForExistence(timeout: 5) {
-            let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-            let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: end)
-        }
+        let slider = app.descendants(matching: .any)["rebuild-flagship-seek"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        let elapsed = app.staticTexts["rebuild-player-elapsed"]
+        let before = elapsed.label
+        let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        let sought = expectation(for: NSPredicate(format: "label != %@ AND label MATCHES %@", before, "0:(1[5-9]|2[0-2])"),
+                                 evaluatedWith: elapsed)
+        wait(for: [sought], timeout: 8)
 
         // Open Styles Selector via Playback options -> Styles
         app.buttons["Playback options"].tap()

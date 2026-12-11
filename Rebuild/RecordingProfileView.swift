@@ -4,7 +4,8 @@ struct RecordingProfile: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
 
-    @AppStorage("username") private var username = "Devanshu Bhatt"
+    @AppStorage("username") private var username = ""
+    @AppStorage("profile.code") private var profileCode = ""
     @State private var editingProfile = false
     @State private var draftName = ""
 
@@ -21,7 +22,7 @@ struct RecordingProfile: View {
     }
 
     private var totalHours: Int {
-        max(1, Int((library.data.listeningSeconds ?? 3600) / 3600))
+        Int(max(0, library.data.listeningSeconds ?? 0) / 3600)
     }
 
     var body: some View {
@@ -41,7 +42,7 @@ struct RecordingProfile: View {
                         .tracking(-0.9)
                         .foregroundStyle(.white)
 
-                    Text("PROFILE USR#29442724814")
+                    Text("PROFILE USR#\(profileCode)")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.55))
 
@@ -170,6 +171,11 @@ struct RecordingProfile: View {
             .padding(.top, 5)
         }
         .accessibilityIdentifier("rebuild-profile-screen")
+        .onAppear {
+            if profileCode.isEmpty {
+                profileCode = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)).uppercased()
+            }
+        }
         .alert("Edit profile", isPresented: $editingProfile) {
             TextField("Display name", text: $draftName)
             Button("Save") {
