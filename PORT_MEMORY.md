@@ -67,3 +67,9 @@ User approved Full View (`05c98f9`, run `47916946432`) and requested implementin
 - Search & Library refinements (`Rebuild/RecordingBrowse.swift`, `04:06`–`04:48`)
 - Profile, Recap & Audio Lab / Settings (`Rebuild/RecordingProfileView.swift`, `04:48`–`10:41`)
 - Added `testIpodReview`, `testBedsideReview`, `testCoverReview`, and `testProfileAndAudioLabReview` to `UITests/MochyUITests.swift`.
+
+## Rebuild takeover
+
+The clean checkout and public build branch initially pointed to 3f6b8b4. The local reference MP4 matched the retained SHA-256 and 646.636300-second duration. Downloads matched the handoff's B510E21B5F4A80F727A8DBFA0C39605E1FA7398470E83C7B3E9A32E4B99020E7 checksum. A fresh download from 48029662882 independently verified as an unsigned arm64 iPhone package, but its SHA-256 was 3dbdecaf8f74aaa4f378fbb81fd605b243c3be7460cbbf553dba9947f87e8960. The Downloads file instead matched artifact 16152570009 from run 48025026955, whose simulator step timed out. Both runs used commit 3f6b8b4. The candidate and split simulator runs are tracked in REBUILD_PARITY.md.
+
+Latest verified preview is commit 19f87203aac807786005efbf59bead59e32a6915, run 48854967555, artifact 16560486535. GitHub reported both focused tests passing. The IPA in Downloads passed the unsigned iPhone arm64 and SHA-256 checks. Its SHA-256 is 82aea020255fb54bbf305fa732f706e75f9fe35f3d32e4b6fd23081f7b0ed150. All 83 files in the corresponding source archive matched the commit. Full baseline coverage passed in three groups. No physical installation result is available.
