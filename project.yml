@@ -30,7 +30,7 @@ targets:
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: LaunchBackground
-          UIImageName: LaunchSplashMark
+          UIImageName: RecordingSplashMark
           UIImageRespectsSafeAreaInsets: false
         UIBackgroundModes: [audio]
 
