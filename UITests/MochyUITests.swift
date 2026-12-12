@@ -66,13 +66,22 @@ final class MochyUITests: XCTestCase {
         let roll = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "roll!!")).firstMatch
         capture("Home after picking a Speed Dial track", app)
         // Selecting the first track inserts a Continue page ahead of Speed Dial.
+        func rollOnScreen() -> Bool {
+            guard roll.exists else { return false }
+            let center = CGPoint(x: roll.frame.midX, y: roll.frame.midY)
+            return app.frame.insetBy(dx: 20, dy: 20).contains(center)
+        }
         for _ in 0..<3 {
-            if roll.waitForExistence(timeout: 2) { break }
+            if rollOnScreen() { break }
             right.press(forDuration: 0.05, thenDragTo: left)
         }
-        XCTAssertTrue(roll.waitForExistence(timeout: 3), "Random plays must be visible after paging through Home")
+        guard rollOnScreen() else {
+            capture("Random plays not in the viewport", app)
+            XCTFail("Random plays must enter the viewport after paging through Home")
+            return
+        }
         capture("Random plays visible before rolling", app)
-        roll.tap()
+        roll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let rolling = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rolling!")).firstMatch
         XCTAssertTrue(rolling.waitForExistence(timeout: 3))
         let settled = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: rolling)
