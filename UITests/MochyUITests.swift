@@ -95,6 +95,44 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testMainTabsKeepConsistentNavigationAndReturnToHome() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launch()
+        let home = app.buttons["rebuild-tab-home"]
+        let search = app.buttons["rebuild-tab-search"]
+        let library = app.buttons["rebuild-tab-library"]
+        let profile = app.buttons["rebuild-tab-profile"]
+        XCTAssertTrue(home.waitForExistence(timeout: 12))
+        let navY = home.frame.midY
+
+        search.tap()
+        XCTAssertTrue(app.textFields["rebuild-search"].waitForExistence(timeout: 8))
+        XCTAssertTrue(search.isSelected)
+        XCTAssertEqual(search.frame.midY, navY, accuracy: 2)
+        capture("QA Search tab resting state", app)
+
+        library.tap()
+        XCTAssertTrue(app.textFields["rebuild-library-search"].waitForExistence(timeout: 8))
+        XCTAssertTrue(library.isSelected)
+        XCTAssertEqual(library.frame.midY, navY, accuracy: 2)
+        app.buttons["All"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["All Songs"].waitForExistence(timeout: 8))
+        capture("QA Library All Songs destination", app)
+
+        profile.tap()
+        XCTAssertTrue(app.buttons["Edit profile"].waitForExistence(timeout: 8))
+        XCTAssertTrue(profile.isSelected)
+        XCTAssertEqual(profile.frame.midY, navY, accuracy: 2)
+        capture("QA Profile tab", app)
+
+        home.tap()
+        XCTAssertTrue(app.staticTexts["Release picks"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(home.isSelected)
+        capture("QA Home after visiting all tabs", app)
+    }
+
+    @MainActor
     func testHomeReview() {
         let app = XCUIApplication()
         app.launchEnvironment["MOCHY_HOME_REVIEW"] = "1"

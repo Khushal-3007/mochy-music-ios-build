@@ -49,15 +49,6 @@ struct MochyRebuildApp: App {
 
 enum RecordingTab: String, CaseIterable {
     case home = "Home", search = "Search", library = "Library", profile = "Profile"
-
-    var icon: String {
-        switch self {
-        case .home: "house.fill"
-        case .search: "magnifyingglass"
-        case .library: "music.note.list"
-        case .profile: "music.note"
-        }
-    }
 }
 
 struct RecordingBottomSpacer: View {
@@ -214,19 +205,13 @@ struct RecordingShell: View {
                                     }
                                     .matchedGeometryEffect(id: "active-tab", in: tabMotion)
                             }
-                            if tab == .home {
-                                Image(navAsset(item, selected: item == tab))
-                                    .renderingMode(.template).resizable().scaledToFit()
-                                    .frame(width: 23, height: 23)
-                                    .foregroundStyle(.white.opacity(item == tab ? 1 : 0.70))
-                            } else {
-                                Image(systemName: item.icon)
-                                    .font(.system(size: 19, weight: item == tab ? .semibold : .regular))
-                                    .foregroundStyle(.white.opacity(item == tab ? 1 : 0.76))
-                            }
+                            Image(navAsset(item, selected: item == tab))
+                                .renderingMode(.template).resizable().scaledToFit()
+                                .frame(width: 23, height: 23)
+                                .foregroundStyle(.white.opacity(item == tab ? 1 : 0.70))
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: tab == .home ? 48 : 42)
+                        .frame(height: 48)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -235,23 +220,18 @@ struct RecordingShell: View {
                     .accessibilityAddTraits(item == tab ? .isSelected : [])
                 }
             }
-            .padding(tab == .home ? 7 : 6)
+            .padding(7)
             .background {
-                if tab == .home {
-                    Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(.ultraThinMaterial)
                     .overlay {
                         Capsule().fill(.linearGradient(colors: [.black.opacity(0.14), .black.opacity(0.42)],
                                                         startPoint: .top, endPoint: .bottom))
                     }
                     .overlay {
                         Capsule().strokeBorder(.linearGradient(colors: [.white.opacity(0.18), .white.opacity(0.04)],
-                                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                                                                startPoint: .top, endPoint: .bottom), lineWidth: 1)
                     }
                     .shadow(color: .black.opacity(0.4), radius: 12, y: 3)
-                } else {
-                    Capsule().fill(.regularMaterial)
-                        .overlay { Capsule().strokeBorder(.white.opacity(0.07)) }
-                }
             }
         }
         .foregroundStyle(.white)
