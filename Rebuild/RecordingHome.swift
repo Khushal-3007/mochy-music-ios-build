@@ -265,7 +265,10 @@ struct RecordingHome: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(heroIDs, id: \.self) { id in
-                        heroPage(id).containerRelativeFrame(.horizontal).id(id)
+                        heroPage(id)
+                            .containerRelativeFrame(.horizontal)
+                            .accessibilityHidden(id != (page ?? heroIDs.first))
+                            .id(id)
                     }
                 }.scrollTargetLayout()
             }
