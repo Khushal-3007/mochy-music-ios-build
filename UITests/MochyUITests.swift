@@ -22,14 +22,14 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
         app.launch()
         let home = app.buttons["rebuild-tab-home"]
-        let pinned = app.staticTexts["rebuild-pinned-home-title"]
+        let pinned = app.descendants(matching: .any)["rebuild-pinned-home-title"].firstMatch
         XCTAssertTrue(home.waitForExistence(timeout: 8))
         XCTAssertFalse(pinned.exists)
         capture("Home at top", app)
         app.swipeUp()
-        XCTAssertTrue(pinned.waitForExistence(timeout: 8))
-        XCTAssertTrue(home.isHittable)
-        XCTAssertTrue(app.buttons["Open profile"].isHittable)
+        XCTAssertTrue(pinned.waitForExistence(timeout: 8), "Home title must appear after scrolling past the hero")
+        XCTAssertTrue(home.isHittable, "The selected Home tab must remain actionable")
+        XCTAssertTrue(app.buttons["Open profile"].isHittable, "The profile button must remain actionable")
         capture("Home title and rails after swipe", app)
         app.swipeDown()
         app.swipeDown()

@@ -140,11 +140,11 @@ struct RecordingHome: View {
                     .opacity(scrolled ? 0 : 1)
                     .blur(radius: scrolled ? 9 : 0)
                     .accessibilityHidden(true)
-                Text("Home").font(.system(size: 31, weight: .bold)).tracking(-1.3)
-                    .opacity(scrolled ? 1 : 0)
-                    .blur(radius: scrolled ? 0 : 9)
-                    .accessibilityHidden(!scrolled)
-                    .accessibilityIdentifier("rebuild-pinned-home-title")
+                if scrolled {
+                    Text("Home").font(.system(size: 31, weight: .bold)).tracking(-1.3)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("rebuild-pinned-home-title")
+                }
             }
             Spacer()
             Button(action: openProfile) {
