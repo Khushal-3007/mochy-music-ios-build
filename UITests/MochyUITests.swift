@@ -41,6 +41,45 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testHomeHeroSpeedDialAndRandomPlayback() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_HOME_ACTIONS_FIXTURE"] = "1"
+        app.launch()
+        let view = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View")).firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 15))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.32))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.32))
+        right.press(forDuration: 0.05, thenDragTo: left)
+        let summon = app.buttons["home-summon-speed-dial"]
+        XCTAssertTrue(summon.waitForExistence(timeout: 8))
+        summon.tap()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        let dialTrack = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Home audio 1")).firstMatch
+        XCTAssertTrue(dialTrack.waitForExistence(timeout: 5))
+        capture("Home Speed Dial open", app)
+        dialTrack.tap()
+        let miniPlayer = app.buttons["Open player"]
+        XCTAssertTrue(miniPlayer.waitForExistence(timeout: 8))
+
+        right.press(forDuration: 0.05, thenDragTo: left)
+        let roll = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "roll!!")).firstMatch
+        XCTAssertTrue(roll.waitForExistence(timeout: 8))
+        roll.tap()
+        let rolling = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rolling!")).firstMatch
+        XCTAssertTrue(rolling.waitForExistence(timeout: 3))
+        let settled = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: rolling)
+        wait(for: [settled], timeout: 12)
+        capture("Home after Random plays selected a track", app)
+        miniPlayer.tap()
+        let transport = app.buttons["rebuild-player-transport"]
+        let playing = expectation(for: NSPredicate(format: "label == %@", "Pause"), evaluatedWith: transport)
+        wait(for: [playing], timeout: 8)
+        XCTAssertTrue(app.staticTexts["rebuild-track-title"].label.range(of: #"^Home audio [2-6]$"#, options: .regularExpression) != nil)
+        capture("Random plays reached the playing track", app)
+    }
+
+    @MainActor
     func testHomeReview() {
         let app = XCUIApplication()
         app.launchEnvironment["MOCHY_HOME_REVIEW"] = "1"

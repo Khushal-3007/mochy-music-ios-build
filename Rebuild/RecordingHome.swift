@@ -15,12 +15,15 @@ struct RecordingHome: View {
     @State private var rollTask: Task<Void, Never>?
     @State private var rollIndex = 0
     @State private var recapOpen = false
+    @State private var speedDialOpen = false
+    @State private var relatedShelves: [CatalogShelf] = []
+    @GestureState private var touchingHero = false
     let revealStage: HomeRevealStage
     let openProfile: () -> Void
 
     private var history: [Track] {
         var unique = Set<String>()
-        return library.data.history.compactMap { item in
+        return library.data.history.sorted { $0.date > $1.date }.compactMap { item in
             guard unique.insert(item.trackID).inserted else { return nil }
             return library.data.tracks[item.trackID]
         }
@@ -39,6 +42,48 @@ struct RecordingHome: View {
         let resumed = player.track.map { [CatalogEntry.track($0)] } ?? []
         var seen = Set<String>()
         return Array((resumed + catalogPicks).filter { seen.insert($0.id).inserted }.prefix(8))
+    }
+
+    private var dialEntries: [CatalogEntry] {
+        var seen = Set<String>()
+        return Array((history.map(CatalogEntry.track) + library.data.saved.compactMap {
+            library.data.tracks[$0].map(CatalogEntry.track)
+        } + catalogPicks).filter { seen.insert($0.id).inserted }.prefix(16))
+    }
+
+    private var heroIDs: [String] {
+        if homeReviewFixture { return rollPool.count >= 5 ? ["gacha"] : [] }
+        var ids = slides.map(\.id)
+        var insertion = player.track == nil ? 0 : min(1, ids.count)
+        if !dialEntries.isEmpty {
+            ids.insert("speed-dial", at: insertion)
+            insertion += 1
+        }
+        if rollPool.count >= 5 { ids.insert("gacha", at: insertion) }
+        if recap != nil { ids.insert("rewrap", at: 0) }
+        return ids
+    }
+
+    private var artistPreviews: [CatalogCollection] {
+        var ids = Set<String>()
+        let providerArtists = shelves.flatMap(\.entries).compactMap { entry -> CatalogCollection? in
+            if case .collection(let collection) = entry, collection.filter == .artists { return collection }
+            return nil
+        }
+        let recentArtists = relatedSeeds.compactMap { track -> CatalogCollection? in
+            guard let id = track.artistID else { return nil }
+            let name = track.artist.split(separator: ",").first.map(String.init) ?? track.artist
+            return CatalogCollection(id: id, title: name, detail: "Artist", filter: .artists, artwork: track.artwork)
+        }
+        return Array((providerArtists + recentArtists).filter { ids.insert($0.id).inserted }.prefix(12))
+    }
+
+    private var relatedSeeds: [Track] {
+        var artists = Set<String>()
+        return Array(history.filter { track in
+            track.source == .youtube && !track.artist.isEmpty &&
+                artists.insert(track.artistID ?? track.artist.lowercased()).inserted
+        }.prefix(3))
     }
 
     var body: some View {
@@ -64,7 +109,19 @@ struct RecordingHome: View {
                     }
                     let ranked = library.data.rankedHomeTracks()
                     if !ranked.isEmpty { rankRail(ranked, width: viewport.size.width) }
-                    ForEach(Array(shelves.prefix(6).enumerated()), id: \.offset) { _, shelf in
+                    if let first = relatedShelves.first {
+                        RecordingRail(title: first.title, entries: first.entries)
+                    }
+                    if !history.isEmpty { historySection }
+                    if !artistPreviews.isEmpty {
+                        RecordingRail(title: "Artists", entries: artistPreviews.map(CatalogEntry.collection))
+                    }
+                    if !relatedShelves.isEmpty {
+                        ForEach(Array(relatedShelves.dropFirst())) { shelf in
+                            RecordingRail(title: shelf.title, entries: shelf.entries)
+                        }
+                    }
+                    ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
                         RecordingRail(title: shelf.title, entries: shelf.entries)
                     }
                     ForEach(Array(genres.enumerated()), id: \.offset) { _, shelf in
@@ -92,17 +149,54 @@ struct RecordingHome: View {
         .fullScreenCover(isPresented: $recapOpen) {
             if let recap { RecordingRecap(data: recap) { recapOpen = false } }
         }
+        .sheet(isPresented: $speedDialOpen) {
+            NavigationStack {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 14)], spacing: 17) {
+                        ForEach(dialEntries) { entry in
+                            if let track = entry.track {
+                                Button {
+                                    speedDialOpen = false
+                                    player.startRadio(track)
+                                } label: { speedDialTile(entry) }.buttonStyle(.plain)
+                            } else {
+                                RecordingEntryAction(entry: entry) { speedDialTile(entry) }
+                            }
+                        }
+                    }.padding(20)
+                }
+                .background(Color.black)
+                .navigationTitle("Speed Dial")
+                .toolbar { Button("Done") { speedDialOpen = false } }
+            }.presentationDetents([.medium, .large])
+        }
         .task { await reload() }
+        .task(id: relatedSeeds.map(\.id)) {
+            let seeds = relatedSeeds
+            let result = await withTaskGroup(of: CatalogShelf?.self) { group in
+                for (index, seed) in seeds.enumerated() {
+                    group.addTask {
+                        let tracks = (try? await Catalog.related(to: seed)) ?? []
+                        guard !tracks.isEmpty else { return nil }
+                        let artist = seed.artist.split(separator: ",").first.map(String.init) ?? seed.artist
+                        return CatalogShelf(id: index, title: "More like \(artist)", entries: tracks.map(CatalogEntry.track))
+                    }
+                }
+                var fetched: [CatalogShelf] = []
+                for await value in group { if let value { fetched.append(value) } }
+                return fetched.sorted { $0.id < $1.id }
+            }
+            if !Task.isCancelled { relatedShelves = result }
+        }
         .refreshable { await reload() }
         .onDisappear { rollTask?.cancel(); rollTask = nil }
-        .task(id: revealStage == .content ? slides.map(\.id).joined(separator: "|") : nil) {
-            guard revealStage == .content, !reduceMotion, !homeReviewFixture else { return }
+        .task(id: revealStage == .content ? heroIDs : []) {
+            guard revealStage == .content, !reduceMotion, !homeReviewFixture, !homeActionsFixture else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
-                var ids = slides.map(\.id)
-                if rollPool.count >= 5 { ids.insert("gacha", at: min(1, ids.count)) }
-                if recap != nil { ids.insert("rewrap", at: 0) }
-                guard ids.count > 1, !scrolled, !recapOpen, rollTask == nil else { continue }
+                let ids = heroIDs
+                guard ids.count > 1, !scrolled, !recapOpen, !speedDialOpen,
+                      !touchingHero, rollTask == nil else { continue }
                 let current = page.flatMap { ids.firstIndex(of: $0) } ?? 0
                 withAnimation(.timingCurve(0.32, 0, 0.15, 1, duration: 1.15)) {
                     page = ids[(current + 1) % ids.count]
@@ -168,27 +262,22 @@ struct RecordingHome: View {
 
     @ViewBuilder
     private func hero(height: CGFloat) -> some View {
-        if !slides.isEmpty || recap != nil {
+        if !heroIDs.isEmpty {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
-                    if let recap, !homeReviewFixture {
-                        recapHero(recap).containerRelativeFrame(.horizontal).id("rewrap")
-                    }
-                    if let first = slides.first, !homeReviewFixture {
-                        pageFor(first).containerRelativeFrame(.horizontal).id(first.id)
-                    }
-                    if rollPool.count >= 5 {
-                        gacha.containerRelativeFrame(.horizontal).id("gacha")
-                    }
-                    ForEach(homeReviewFixture ? [] : Array(slides.dropFirst())) { entry in
-                        pageFor(entry).containerRelativeFrame(.horizontal).id(entry.id)
+                    ForEach(heroIDs, id: \.self) { id in
+                        heroPage(id).containerRelativeFrame(.horizontal).id(id)
                     }
                 }.scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $page)
             .scrollIndicators(.hidden)
+            .simultaneousGesture(DragGesture(minimumDistance: 12).updating($touchingHero) { drag, active, _ in
+                active = abs(drag.translation.width) > abs(drag.translation.height)
+            })
             .frame(height: height)
+            .accessibilityIdentifier("home-hero-carousel")
         } else {
             LinearGradient(colors: [Color(white: 0.09), .black], startPoint: .top, endPoint: .bottom)
                 .overlay(alignment: .bottomLeading) {
@@ -208,6 +297,57 @@ struct RecordingHome: View {
                 }
                 .frame(height: height)
         }
+    }
+
+    @ViewBuilder private func heroPage(_ id: String) -> some View {
+        if id == "rewrap", let recap { recapHero(recap) }
+        else if id == "speed-dial" { speedDialHero }
+        else if id == "gacha" { gacha }
+        else if let entry = slides.first(where: { $0.id == id }) { pageFor(entry) }
+    }
+
+    private var speedDialHero: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottomLeading) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(dialEntries.prefix(12)) { entry in
+                        RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240)
+                            .frame(height: geometry.size.width / 3)
+                            .clipShape(.rect(cornerRadius: 13))
+                    }
+                }
+                .rotationEffect(.degrees(-14))
+                .scaleEffect(1.18)
+                .accessibilityHidden(true)
+                gachaFeedFade
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Summon\nspeed dial").font(.system(size: 26, weight: .bold)).tracking(-0.95)
+                    Button { speedDialOpen = true } label: { heroPill("Summon", icon: "arrow.up") }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("home-summon-speed-dial")
+                }.padding(.leading, 31).padding(.bottom, 32)
+            }.clipped()
+        }
+    }
+
+    private func speedDialTile(_ entry: CatalogEntry) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240)
+                .frame(height: 92).clipShape(.rect(cornerRadius: 12))
+            Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NavigationLink {
+                RecordingTrackList(title: "History", tracks: history)
+            } label: { RecordingSectionLabel(title: "History") }
+                .buttonStyle(.plain)
+            ForEach(history.prefix(3)) { track in
+                RecordingTrackRow(track: track, context: history)
+            }
+        }.padding(.horizontal, 23)
     }
 
     private func recapHero(_ data: RecordingRecapData) -> some View {
@@ -372,6 +512,9 @@ struct RecordingHome: View {
             let current = rollPool.map(\.id)
             rollIndex = current.firstIndex(of: chosen) ?? poolIDs.firstIndex(of: chosen) ?? 0
             player.startRadio(item)
+            withAnimation(reduceMotion ? nil : .timingCurve(0.32, 0, 0.15, 1, duration: 0.7)) {
+                page = item.id
+            }
         }
     }
 
@@ -406,7 +549,36 @@ struct RecordingHome: View {
         #endif
     }
 
+    private var homeActionsFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["MOCHY_HOME_ACTIONS_FIXTURE"] == "1"
+        #else
+        false
+        #endif
+    }
+
     private func reload() async {
+        #if DEBUG
+        if homeActionsFixture {
+            do {
+                let tracks = try await RecordingPlaybackFixture.homeTracks(library: library)
+                guard !Task.isCancelled else { return }
+                library.change { store in
+                    for (index, track) in tracks.enumerated() {
+                        store.tracks[track.id] = track
+                        if !store.history.contains(where: { $0.trackID == track.id }) {
+                            store.history.append(Played(trackID: track.id, date: Date().addingTimeInterval(Double(-index)), listeningSeconds: 60))
+                        }
+                    }
+                }
+                online = [CatalogShelf(id: 0, title: "Home fixture", entries: tracks.map(CatalogEntry.track))]
+            } catch {
+                if !Task.isCancelled { library.error = error.localizedDescription }
+            }
+            loading = false
+            return
+        }
+        #endif
         #if DEBUG
         if homeReviewFixture {
             let queries = ["Baar Baar Dekho Kala Chashma", "Zinda Bhaag Milkha Bhaag", "Nasibdar Gaman Santhal"]

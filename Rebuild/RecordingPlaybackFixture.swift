@@ -57,6 +57,17 @@ enum RecordingPlaybackFixture {
         }
     }
 
+    static func homeTracks(library: Library) async throws -> [Track] {
+        var tracks: [Track] = []
+        for number in 1...6 {
+            try Task.checkCancellation()
+            let track = try await createRecording("Home audio \(number)", frequency: Double(200 + number * 50),
+                                                  durationSeconds: 28, sampleRate: 16_000, library: library)
+            tracks.append(track)
+        }
+        return tracks
+    }
+
     private static func createRecording(_ title: String, frequency: Double, durationSeconds: Double,
                                         sampleRate: Double, library: Library) async throws -> Track {
         if let existing = library.data.tracks.values.first(where: {
