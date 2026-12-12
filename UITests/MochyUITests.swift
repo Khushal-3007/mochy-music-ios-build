@@ -55,9 +55,10 @@ final class MochyUITests: XCTestCase {
         summon.tap()
         let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
-        let dialTrack = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Home audio 1")).firstMatch
+        let dialTrack = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "home-speed-dial-track-", "Home audio 1")).firstMatch
         XCTAssertTrue(dialTrack.waitForExistence(timeout: 5))
         capture("Home Speed Dial open", app)
+        XCTAssertTrue(dialTrack.isHittable)
         dialTrack.tap()
         let miniPlayer = app.buttons["Open player"]
         XCTAssertTrue(miniPlayer.waitForExistence(timeout: 8))

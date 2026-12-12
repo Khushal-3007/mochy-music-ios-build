@@ -157,6 +157,7 @@ struct RecordingHome: View {
                                     speedDialOpen = false
                                     player.startRadio(track)
                                 } label: { speedDialTile(entry) }.buttonStyle(.plain)
+                                    .accessibilityIdentifier("home-speed-dial-track-\(track.id)")
                             } else {
                                 RecordingEntryAction(entry: entry) { speedDialTile(entry) }
                             }
