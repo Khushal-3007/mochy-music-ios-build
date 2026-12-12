@@ -13,13 +13,20 @@ struct RecordingSearch: View {
     @State private var failed = false
     @FocusState private var focused: Bool
     var openProfile: () -> Void
+    var onEditingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 15) {
                 RecordingHeader(title: "Search", openProfile: openProfile)
                 HStack(spacing: 9) {
-                    Image(systemName: "magnifyingglass")
+                    if focused {
+                        Button { focused = false } label: { Image(systemName: "chevron.left") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Close search keyboard")
+                    } else {
+                        Image(systemName: "magnifyingglass")
+                    }
                     TextField("search for tracks, albums, lyrics…", text: $query)
                         .accessibilityIdentifier("rebuild-search")
                         .focused($focused).submitLabel(.search).onSubmit { submit(query) }
@@ -105,6 +112,7 @@ struct RecordingSearch: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("rebuild-search-screen")
+        .onChange(of: focused) { _, editing in onEditingChanged(editing) }
         .task { if moods.isEmpty { moods = (try? await Catalog.moods()) ?? [] } }
         .task(id: query) {
             suggestions = []
@@ -200,7 +208,7 @@ struct RecordingLibrary: View {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 7) {
                             filterChip("All", selected: true) {
-                                RecordingTrackList(title: "All Songs", tracks: sortedSongs)
+                                RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true)
                             }
                             filterChip("Local & downloaded") {
                                 RecordingTrackList(title: "Local & downloaded", tracks: songs.filter {
@@ -222,7 +230,7 @@ struct RecordingLibrary: View {
                         }
                     }.padding(.top, 13)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
-                        tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs) }
+                        tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true) }
                         tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { playlistList }
                         tile("Albums", Set(songs.compactMap(\.album)).count, songs.first) {
                             RecordingGroupList(title: "Albums", groups: Dictionary(grouping: songs.filter { $0.album != nil }, by: { $0.album ?? "" }))
@@ -330,23 +338,117 @@ struct RecordingTrackList: View {
     @EnvironmentObject private var player: Player
     let title: String
     let tracks: [Track]
+    var alphabetical = false
+    @State private var query = ""
+    @State private var indexedLetter: String?
+    private let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ#").map(String.init)
+
+    private var visibleTracks: [Track] {
+        guard alphabetical, let term = query.nonEmpty else { return tracks }
+        return tracks.filter { "\($0.title) \($0.artist)".localizedCaseInsensitiveContains(term) }
+    }
+
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 9) {
-                Text("\(tracks.count) songs").foregroundStyle(.secondary)
-                if let first = tracks.first {
-                    HStack {
-                        Button("Play", systemImage: "play.fill") { player.start(first, in: tracks) }
-                        Button("Shuffle", systemImage: "shuffle") {
-                            let shuffled = tracks.shuffled()
-                            if let first = shuffled.first { player.start(first, in: shuffled) }
+        let visible = visibleTracks
+        let grouped = alphabetical ? Dictionary(grouping: visible, by: sectionLetter) : [:]
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    Text("\(visible.count) songs").foregroundStyle(.secondary)
+                    if let first = visible.first {
+                        HStack {
+                            Button("Play", systemImage: "play.fill") { player.start(first, in: visible) }
+                            Button("Shuffle", systemImage: "shuffle") {
+                                let shuffled = visible.shuffled()
+                                if let next = shuffled.first { player.start(next, in: shuffled) }
+                            }
+                        }.buttonStyle(.bordered)
+                    }
+                    if alphabetical {
+                        TextField("Search all songs", text: $query)
+                            .padding(.horizontal, 14).frame(height: 40).recordingPanel(radius: 19)
+                            .accessibilityIdentifier("library-all-songs-search")
+                        if visible.isEmpty, query.nonEmpty != nil {
+                            Text("No songs match your search").foregroundStyle(.secondary)
                         }
-                    }.buttonStyle(.bordered)
+                        ForEach(alphabet, id: \.self) { letter in
+                            if let songs = grouped[letter] {
+                                Text(letter)
+                                    .font(.headline)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .id(letter)
+                                trackRows(songs, queue: visible)
+                            }
+                        }
+                    } else {
+                        trackRows(visible, queue: visible)
+                    }
+                    RecordingBottomSpacer()
                 }
-                ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in RecordingTrackRow(track: track, context: tracks) }
-                RecordingBottomSpacer()
-            }.padding(21)
-        }.navigationTitle(title)
+                .padding(21)
+                .padding(.trailing, alphabetical ? 17 : 0)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background {
+                if alphabetical {
+                    LinearGradient(colors: [Color(red: 0.22, green: 0.075, blue: 0.13), .black],
+                                   startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if alphabetical, !grouped.isEmpty {
+                    letterIndex(grouped: grouped, scroll: scroll)
+                }
+            }
+        }
+        .navigationTitle(title)
+    }
+
+    private func trackRows(_ rows: [Track], queue: [Track]) -> some View {
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, track in
+            RecordingTrackRow(track: track, context: queue)
+        }
+    }
+
+    private func sectionLetter(_ track: Track) -> String {
+        guard let title = track.title.nonEmpty,
+              let first = title.folding(options: .diacriticInsensitive, locale: .current).uppercased().first,
+              alphabet.contains(String(first)) else { return "#" }
+        return String(first)
+    }
+
+    private func letterIndex(grouped: [String: [Track]], scroll: ScrollViewProxy) -> some View {
+        let available = alphabet.filter { grouped[$0] != nil }
+        return GeometryReader { geometry in
+            let rowHeight = geometry.size.height / CGFloat(alphabet.count)
+            VStack(spacing: 0) {
+                ForEach(alphabet, id: \.self) { letter in
+                    Button {
+                        scroll.scrollTo(letter, anchor: .top)
+                    } label: {
+                        Text(letter).font(.system(size: 10, weight: .semibold))
+                            .frame(width: 28, height: rowHeight)
+                            .foregroundStyle(grouped[letter] == nil ? Color.white.opacity(0.35) : .white)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(grouped[letter] == nil)
+                    .accessibilityLabel("Jump to \(letter)")
+                }
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                guard rowHeight > 0 else { return }
+                let index = min(alphabet.count - 1, max(0, Int(drag.location.y / rowHeight)))
+                let target = available.first { (alphabet.firstIndex(of: $0) ?? 0) >= index } ?? available.last
+                if let target, target != indexedLetter {
+                    indexedLetter = target
+                    scroll.scrollTo(target, anchor: .top)
+                }
+            }.onEnded { _ in indexedLetter = nil })
+        }
+        .frame(width: 28, height: 378)
+        .padding(.trailing, 4)
     }
 }
 

@@ -85,6 +85,7 @@ final class MochyUITests: XCTestCase {
         let changed = expectation(for: NSPredicate(format: "value MATCHES %@", "Home audio [2-6]"),
                                   evaluatedWith: miniPlayer)
         wait(for: [changed], timeout: 40)
+        XCTAssertTrue(rollOnScreen(), "Random plays must stay visible after starting the selected track")
         capture("Home after Random plays selected a track", app)
         miniPlayer.tap()
         let transport = app.buttons["rebuild-player-transport"]
@@ -111,6 +112,14 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(search.isSelected)
         XCTAssertEqual(search.frame.midY, navY, accuracy: 2)
         capture("QA Search tab resting state", app)
+        let field = app.textFields["rebuild-search"]
+        field.tap()
+        field.typeText("Mochy QA")
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: home)
+        wait(for: [gone], timeout: 8)
+        capture("QA Search keyboard and hidden tab bar", app)
+        app.buttons["Close search keyboard"].tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 8))
 
         library.tap()
         XCTAssertTrue(app.textFields["rebuild-library-search"].waitForExistence(timeout: 8))
@@ -126,10 +135,90 @@ final class MochyUITests: XCTestCase {
         XCTAssertEqual(profile.frame.midY, navY, accuracy: 2)
         capture("QA Profile tab", app)
 
+        search.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Mochy QA")
+        capture("QA Search query retained after tab changes", app)
         home.tap()
         XCTAssertTrue(app.staticTexts["Release picks"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertTrue(home.isSelected)
         capture("QA Home after visiting all tabs", app)
+    }
+
+    @MainActor
+    func testHomeScrollSurvivesTabSwitch() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
+        app.launch()
+        let home = app.buttons["rebuild-tab-home"]
+        let profile = app.buttons["Open profile"]
+        XCTAssertTrue(home.waitForExistence(timeout: 12))
+        app.swipeUp()
+        let pinned = expectation(for: NSPredicate(format: "value == %@", "Home title pinned"), evaluatedWith: profile)
+        wait(for: [pinned], timeout: 8)
+        app.buttons["rebuild-tab-search"].tap()
+        XCTAssertTrue(app.textFields["rebuild-search"].waitForExistence(timeout: 8))
+        home.tap()
+        let restored = expectation(for: NSPredicate(format: "value == %@", "Home title pinned"), evaluatedWith: profile)
+        wait(for: [restored], timeout: 8)
+        capture("QA Home retains scroll across tabs", app)
+    }
+
+    @MainActor
+    func testLibraryAllSongsIndexAndSearch() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_HOME_ACTIONS_FIXTURE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View")).firstMatch.waitForExistence(timeout: 20))
+        let library = app.buttons["rebuild-tab-library"]
+        library.tap()
+        XCTAssertTrue(app.textFields["rebuild-library-search"].waitForExistence(timeout: 8))
+        app.buttons["All"].firstMatch.tap()
+        let query = app.textFields["library-all-songs-search"]
+        XCTAssertTrue(query.waitForExistence(timeout: 8))
+        let jump = app.buttons["Jump to H"]
+        XCTAssertTrue(jump.waitForExistence(timeout: 5))
+        XCTAssertTrue(jump.isEnabled)
+        capture("QA All Songs alphabet and indexed list", app)
+        query.tap()
+        query.typeText("Home audio 4")
+        XCTAssertTrue(app.staticTexts["1 songs"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Home audio 3"].exists)
+        capture("QA All Songs filtered by an in-list query", app)
+    }
+
+    @MainActor
+    func testHomePlaylistRailOpensLibraryPlaylist() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launch()
+        let home = app.buttons["rebuild-tab-home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 12))
+        app.buttons["rebuild-tab-library"].tap()
+        let create = app.buttons["New playlist"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+        create.tap()
+        let dialog = app.alerts["New playlist"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 8))
+        let name = "Home QA " + String(UUID().uuidString.prefix(6))
+        dialog.textFields.firstMatch.tap()
+        dialog.textFields.firstMatch.typeText(name)
+        dialog.buttons["Create"].tap()
+        home.tap()
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                   "home-playlist-", name)).firstMatch
+        for _ in 0..<3 {
+            if tile.exists, app.frame.insetBy(dx: 10, dy: 105).contains(CGPoint(x: tile.frame.midX, y: tile.frame.midY)) {
+                break
+            }
+            app.swipeUp()
+        }
+        XCTAssertTrue(tile.waitForExistence(timeout: 8))
+        capture("QA Home shows the Library playlist", app)
+        tile.tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
+        capture("QA Home playlist opens its actual destination", app)
     }
 
     @MainActor

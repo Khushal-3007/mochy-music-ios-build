@@ -74,6 +74,8 @@ struct RecordingShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = RecordingTab.home
+    @State private var visitedTabs: Set<RecordingTab> = [.home]
+    @State private var searchEditing = false
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
     @State private var linkError: String?
@@ -85,21 +87,20 @@ struct RecordingShell: View {
         ZStack {
             GeometryReader { geometry in
                 ZStack(alignment: .bottom) {
-                    NavigationStack {
-                        Group {
-                            switch tab {
-                            case .home: RecordingHome(revealStage: homeRevealStage, openProfile: { select(.profile) })
-                            case .search: RecordingSearch(openProfile: { select(.profile) })
-                            case .library: RecordingLibrary(openProfile: { select(.profile) })
-                            case .profile: RecordingProfile()
+                    ForEach(RecordingTab.allCases, id: \.self) { item in
+                        if visitedTabs.contains(item) {
+                            NavigationStack {
+                                tabRoot(item)
+                                    .toolbar(.hidden, for: .navigationBar)
                             }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .opacity(item == tab ? 1 : 0)
+                            .allowsHitTesting(item == tab)
+                            .accessibilityHidden(item != tab)
                         }
-                        .toolbar(.hidden, for: .navigationBar)
                     }
-                    .id(tab)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    if !expanded { chrome }
+                    if !expanded && !(tab == .search && searchEditing) { chrome }
                 }
                 .background(Color.black.ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
@@ -249,8 +250,22 @@ struct RecordingShell: View {
         }
     }
 
+    @ViewBuilder private func tabRoot(_ item: RecordingTab) -> some View {
+        switch item {
+        case .home:
+            RecordingHome(revealStage: homeRevealStage, openProfile: { select(.profile) }, isActive: tab == .home)
+        case .search:
+            RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
+        case .library: RecordingLibrary(openProfile: { select(.profile) })
+        case .profile: RecordingProfile()
+        }
+    }
+
     private func select(_ item: RecordingTab) {
+        guard item != tab else { return }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         if item != .home { homeRevealStage = .content }
+        visitedTabs.insert(item)
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { tab = item }
     }
 

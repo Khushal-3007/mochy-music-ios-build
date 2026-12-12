@@ -5,6 +5,7 @@ struct RecordingHome: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("username") private var username = ""
     @State private var online: [CatalogShelf] = []
     @State private var explore: [CatalogShelf] = []
     @State private var genres: [CatalogShelf] = []
@@ -15,12 +16,14 @@ struct RecordingHome: View {
     @State private var rollTask: Task<Void, Never>?
     @State private var rollPosition = 0.0
     @State private var rollingPool: [Track]?
+    @State private var rollSelectionID: String?
     @State private var recapOpen = false
     @State private var speedDialOpen = false
     @State private var relatedShelves: [CatalogShelf] = []
     @GestureState private var touchingHero = false
     let revealStage: HomeRevealStage
     let openProfile: () -> Void
+    var isActive = true
 
     private var history: [Track] {
         var unique = Set<String>()
@@ -31,6 +34,16 @@ struct RecordingHome: View {
     }
     private var recap: RecordingRecapData? { RecordingRecapData(library: library.data, component: .year) }
     private var shelves: [CatalogShelf] { online.isEmpty ? explore : online }
+    private var liveShelves: [CatalogShelf] {
+        shelves.filter { $0.title.localizedCaseInsensitiveContains("live show") }
+    }
+    private var releaseShelves: [CatalogShelf] {
+        shelves.filter { $0.title.localizedCaseInsensitiveContains("new from your artists") }
+    }
+    private var remainingShelves: [CatalogShelf] {
+        let presented = Set((liveShelves + releaseShelves).map(\.id))
+        return shelves.filter { !presented.contains($0.id) }
+    }
     private var catalogPicks: [CatalogEntry] {
         var seen = Set<String>()
         return (shelves + genres).flatMap { $0.entries.prefix(3) }.filter { seen.insert($0.id).inserted }
@@ -110,21 +123,21 @@ struct RecordingHome: View {
                     }
                     let ranked = library.data.rankedHomeTracks()
                     if !ranked.isEmpty { rankRail(ranked, width: viewport.size.width) }
-                    if let first = relatedShelves.first {
-                        RecordingRail(title: first.title, entries: first.entries)
-                    }
+                    if let first = relatedShelves.first { relatedRail(first) }
                     if !history.isEmpty { historySection }
+                    if let firstGenre = genres.first { genreRail(firstGenre) }
+                    ForEach(liveShelves) { shelf in wideShelf(shelf) }
+                    ForEach(releaseShelves) { shelf in
+                        RecordingRail(title: shelf.title, entries: shelf.entries)
+                    }
                     if !artistPreviews.isEmpty { artistPreviewRail }
-                    if !relatedShelves.isEmpty {
-                        ForEach(Array(relatedShelves.dropFirst())) { shelf in
-                            RecordingRail(title: shelf.title, entries: shelf.entries)
-                        }
-                    }
-                    ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
-                        RecordingRail(title: shelf.title, entries: shelf.entries)
-                    }
-                    ForEach(Array(genres.enumerated()), id: \.offset) { _, shelf in
-                        RecordingRail(title: shelf.title, entries: shelf.entries)
+                    if let second = relatedShelves.dropFirst().first { relatedRail(second) }
+                    if !library.data.playlists.isEmpty { playlistRail }
+                    ForEach(relatedShelves.dropFirst(2)) { shelf in relatedRail(shelf) }
+                    ForEach(genres.dropFirst()) { shelf in genreRail(shelf) }
+                    ForEach(remainingShelves) { shelf in
+                        if shelf.title.localizedCaseInsensitiveContains("music video") { wideShelf(shelf) }
+                        else { RecordingRail(title: shelf.title, entries: shelf.entries) }
                     }
                     RecordingBottomSpacer()
                 }
@@ -189,9 +202,12 @@ struct RecordingHome: View {
             if !Task.isCancelled { relatedShelves = result }
         }
         .refreshable { await reload() }
-        .onDisappear { rollTask?.cancel(); rollTask = nil }
-        .task(id: revealStage == .content ? heroIDs : []) {
-            guard revealStage == .content, !reduceMotion, !homeReviewFixture, !homeActionsFixture else { return }
+        .onDisappear { rollTask?.cancel() }
+        .onChange(of: isActive) { _, active in
+            if !active { rollTask?.cancel() }
+        }
+        .task(id: isActive && revealStage == .content ? heroIDs : []) {
+            guard isActive, revealStage == .content, !reduceMotion, !homeReviewFixture, !homeActionsFixture else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
                 let ids = heroIDs
@@ -394,12 +410,146 @@ struct RecordingHome: View {
         }
     }
 
+    private func relatedRail(_ shelf: CatalogShelf) -> some View {
+        RecordingRail(title: shelf.title, entries: shelf.entries, context: "More like",
+                      contextTitle: String(shelf.title.dropFirst("More like ".count)),
+                      contextArtwork: shelf.entries.first?.artwork)
+    }
+
+    private func genreRail(_ shelf: CatalogShelf) -> some View {
+        RecordingRail(title: shelf.title, entries: shelf.entries, context: "Try something new",
+                      contextTitle: shelf.title, coverSize: 108)
+    }
+
+    private func wideShelf(_ shelf: CatalogShelf) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            NavigationLink {
+                RecordingEntries(title: shelf.title, entries: shelf.entries)
+            } label: {
+                RecordingSectionLabel(title: shelf.title)
+            }.buttonStyle(.plain).padding(.horizontal, 23)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 10) {
+                    ForEach(shelf.entries.prefix(12)) { entry in
+                        RecordingEntryAction(entry: entry) {
+                            ZStack(alignment: .topLeading) {
+                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 680)
+                                LinearGradient(colors: [.black.opacity(0.72), .clear],
+                                               startPoint: .top, endPoint: .center)
+                                Text(entry.title)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .lineLimit(2)
+                                    .padding(11)
+                                if entry.track != nil {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .padding(9)
+                                        .background(.black.opacity(0.48), in: Circle())
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                        .padding(10)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .frame(width: 304, height: 174)
+                            .clipShape(.rect(cornerRadius: 17))
+                            .contentShape(.rect(cornerRadius: 17))
+                        }
+                    }
+                }.padding(.horizontal, 23).scrollTargetLayout()
+            }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+        }
+    }
+
+    private var playlistRail: some View {
+        let owner = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 10) {
+            NavigationLink {
+                List {
+                    ForEach(library.data.playlists) { playlist in
+                        NavigationLink(playlist.name) { playlistDestination(playlist) }
+                    }
+                    Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                }.navigationTitle("Your playlists")
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 26)).foregroundStyle(.white.opacity(0.65))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Your playlists").font(.system(size: 11)).foregroundStyle(.white.opacity(0.56))
+                        Text(owner.isEmpty ? "Guest" : owner).font(.system(size: 16, weight: .semibold))
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.53))
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain).padding(.horizontal, 23)
+            .accessibilityIdentifier("home-playlist-rail")
+
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(library.data.playlists) { playlist in
+                        NavigationLink {
+                            playlistDestination(playlist)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                playlistCover(playlist)
+                                    .frame(width: 120, height: 120)
+                                    .clipShape(.rect(cornerRadius: 19))
+                                    .accessibilityHidden(true)
+                                Text(playlist.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                Text("\(playlist.tracks.count) \(playlist.tracks.count == 1 ? "song" : "songs")")
+                                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.53)).lineLimit(1)
+                            }.frame(width: 120, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("home-playlist-\(playlist.id.uuidString)")
+                    }
+                }.padding(.horizontal, 23)
+            }.scrollIndicators(.hidden)
+        }
+    }
+
+    private func playlistDestination(_ playlist: Playlist) -> some View {
+        RecordingTrackList(title: playlist.name, tracks: playlist.tracks.compactMap { library.data.tracks[$0] })
+    }
+
+    @ViewBuilder private func playlistCover(_ playlist: Playlist) -> some View {
+        let tracks = Array(playlist.tracks.lazy.compactMap { library.data.tracks[$0] }.prefix(4))
+        if tracks.count >= 4 {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    playlistArtwork(tracks[0], size: 60)
+                    playlistArtwork(tracks[1], size: 60)
+                }
+                HStack(spacing: 0) {
+                    playlistArtwork(tracks[2], size: 60)
+                    playlistArtwork(tracks[3], size: 60)
+                }
+            }
+        } else if let first = tracks.first {
+            playlistArtwork(first, size: 120)
+        } else {
+            Color(white: 0.14).overlay {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 31, weight: .medium)).foregroundStyle(.white.opacity(0.61))
+            }
+        }
+    }
+
+    private func playlistArtwork(_ track: Track, size: CGFloat) -> some View {
+        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 360)
+            .frame(width: size, height: size).clipped()
+    }
+
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             NavigationLink {
                 RecordingTrackList(title: "History", tracks: history)
             } label: { RecordingSectionLabel(title: "History") }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("home-history-section")
             ForEach(history.prefix(3)) { track in
                 RecordingTrackRow(track: track, context: history)
             }
@@ -504,9 +654,15 @@ struct RecordingHome: View {
                     .accessibilityHidden(true)
                 gachaFeedFade.allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
-                        .font(.system(size: 15, weight: .semibold))
-                    Text("Random plays").font(.system(size: 25, weight: .bold)).tracking(-0.9)
+                    if rollTask == nil, let track = player.track, track.id == rollSelectionID {
+                        Text(player.playing ? "Now playing" : "Continue")
+                            .foregroundStyle(.white.opacity(0.7)).font(.system(size: 15, weight: .semibold))
+                        Text(track.title).font(.system(size: 25, weight: .bold)).tracking(-0.9).lineLimit(2)
+                    } else {
+                        Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("Random plays").font(.system(size: 25, weight: .bold)).tracking(-0.9)
+                    }
                     Button { roll(items) } label: {
                         heroPill(rollTask == nil ? "roll!!" : "rolling!", icon: "dice.fill")
                     }.buttonStyle(.plain).disabled(rollTask != nil)
@@ -547,10 +703,9 @@ struct RecordingHome: View {
             }
             guard !Task.isCancelled else { return }
             rollPosition = Double(rollPool.firstIndex(where: { $0.id == item.id }) ?? 0)
+            rollSelectionID = item.id
+            page = "gacha"
             player.startRadio(item)
-            withAnimation(reduceMotion ? nil : .timingCurve(0.32, 0, 0.15, 1, duration: 0.7)) {
-                page = item.id
-            }
         }
     }
 
@@ -725,13 +880,31 @@ struct RecordingRail: View {
     let title: String
     let entries: [CatalogEntry]
     var liked: [Track] = []
+    var context: String? = nil
+    var contextTitle: String? = nil
+    var contextArtwork: URL? = nil
+    var coverSize: CGFloat = 128
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             NavigationLink {
                 RecordingEntries(title: title, entries: entries)
             } label: {
-                RecordingSectionLabel(title: title)
+                if let context, let contextTitle {
+                    HStack(spacing: 8) {
+                        if let contextArtwork {
+                            RecordingArt(url: contextArtwork, pixels: 120)
+                                .frame(width: 27, height: 27).clipShape(Circle())
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(context).font(.system(size: 11)).foregroundStyle(.white.opacity(0.56))
+                            RecordingSectionLabel(title: contextTitle)
+                        }
+                    }
+                } else {
+                    RecordingSectionLabel(title: title)
+                }
             }.buttonStyle(.plain).padding(.horizontal, 23)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 13) {
@@ -753,11 +926,11 @@ struct RecordingRail: View {
                         RecordingEntryAction(entry: entry) {
                             VStack(alignment: .leading, spacing: 4) {
                                 RecordingArt(url: entry.artwork, fileName: entry.track?.filename)
-                                    .frame(width: 128, height: 128)
-                                    .clipShape(.rect(cornerRadius: 22))
+                                    .frame(width: coverSize, height: coverSize)
+                                    .clipShape(.rect(cornerRadius: coverSize < 120 ? 18 : 22))
                                 Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                                 Text(entry.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.53)).lineLimit(1)
-                            }.frame(width: 128, alignment: .leading)
+                            }.frame(width: coverSize, alignment: .leading)
                         }
                     }
                 }.padding(.horizontal, 23)
