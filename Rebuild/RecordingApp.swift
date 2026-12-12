@@ -6,6 +6,8 @@ import UIKit
 struct MochyRebuildApp: App {
     @StateObject private var library: Library
     @StateObject private var player: Player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingLaunchMark = true
 
     init() {
         let store = Library()
@@ -15,10 +17,32 @@ struct MochyRebuildApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RecordingShell()
-                .environmentObject(library)
-                .environmentObject(player)
-                .preferredColorScheme(.dark)
+            ZStack {
+                RecordingShell()
+                    .allowsHitTesting(!showingLaunchMark)
+                    .accessibilityHidden(showingLaunchMark)
+
+                if showingLaunchMark {
+                    Image("RecordingSplashMark")
+                        .accessibilityLabel("Devify")
+                        .accessibilityIdentifier("recording-launch-mark")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                        .zIndex(1)
+                        .task {
+                            do { try await Task.sleep(for: .seconds(4.1)) }
+                            catch { return }
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                showingLaunchMark = false
+                            }
+                        }
+                }
+            }
+            .environmentObject(library)
+            .environmentObject(player)
+            .preferredColorScheme(.dark)
         }
     }
 }

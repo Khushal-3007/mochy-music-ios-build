@@ -2,6 +2,20 @@ import XCTest
 
 final class MochyUITests: XCTestCase {
     @MainActor
+    func testDevifySplashBeforeHome() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launch()
+        let mark = app.images["recording-launch-mark"]
+        XCTAssertTrue(mark.waitForExistence(timeout: 2))
+        capture("Devify in-app splash", app)
+        let home = app.buttons["rebuild-tab-home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8))
+        XCTAssertFalse(mark.exists)
+        capture("Home after Devify splash", app)
+    }
+
+    @MainActor
     func testHomeReview() {
         let app = XCUIApplication()
         app.launchEnvironment["MOCHY_HOME_REVIEW"] = "1"
