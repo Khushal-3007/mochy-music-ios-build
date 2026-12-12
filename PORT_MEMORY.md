@@ -77,3 +77,5 @@ Latest verified preview is commit 19f87203aac807786005efbf59bead59e32a6915, run 
 ## Compressed recording and approval gates
 
 Use D:/Codex/Mochy/compressed.mp4 as the current visual and interaction reference. Work in playback order, one implementation stage per user approval. Preserve the approved iOS lyrics design. Refer to Android source only if the implementation cannot be inferred or built from the observed behavior and available platform documentation. The user confirmed the Devify splash mark and a literal 10,000,000-word report delivered in installments. VIDEO_REPORT_INSTALLMENT_001.md begins the audit and records the evidence files. Stage one is the native splash, commit c6d7082, run 48900022908. Home reveal is the next stage only after explicit stage-one approval.
+
+The user approved the revised splash. Stage two is limited to the cold-launch Home reveal. Build 86eb2ff passed the focused test in run 48907920043 and was copied to Downloads. VIDEO_REPORT_INSTALLMENT_002.md has the reference and comparison evidence. Await approval before further implementation.
