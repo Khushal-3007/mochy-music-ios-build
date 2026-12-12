@@ -32,7 +32,7 @@ struct MochyRebuildApp: App {
                         .transition(.opacity)
                         .zIndex(1)
                         .task {
-                            do { try await Task.sleep(for: .seconds(4.1)) }
+                            do { try await Task.sleep(for: .milliseconds(700)) }
                             catch { return }
                             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                                 showingLaunchMark = false
@@ -131,9 +131,9 @@ struct RecordingShell: View {
                 return
             }
             do {
-                try await Task.sleep(for: .milliseconds(1240))
+                try await Task.sleep(for: .milliseconds(75))
                 withAnimation(.easeOut(duration: 0.16)) { homeRevealStage = .placeholders }
-                try await Task.sleep(for: .milliseconds(520))
+                try await Task.sleep(for: .milliseconds(145))
                 withAnimation(.easeOut(duration: 0.30)) { homeRevealStage = .content }
             } catch { return }
         }

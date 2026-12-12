@@ -6,18 +6,36 @@ final class MochyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
         app.launch()
-        let mark = app.images["recording-launch-mark"]
-        XCTAssertTrue(mark.waitForExistence(timeout: 2))
-        capture("Devify in-app splash", app)
         let home = app.buttons["rebuild-tab-home"]
         XCTAssertTrue(home.waitForExistence(timeout: 8))
-        XCTAssertFalse(mark.exists)
+        XCTAssertFalse(app.images["recording-launch-mark"].exists)
         let hero = app.staticTexts["Release picks"].firstMatch
-        XCTAssertFalse(hero.exists, "Home chrome should precede the hero")
-        capture("Home chrome before the hero", app)
         XCTAssertTrue(hero.waitForExistence(timeout: 8))
         XCTAssertTrue(home.isHittable)
         capture("Home after the reveal", app)
+    }
+
+    @MainActor
+    func testHomeScrollPinsTitleAndKeepsNavigation() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MOCHY_REBUILD_FIXTURE"] = "1"
+        app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
+        app.launch()
+        let home = app.buttons["rebuild-tab-home"]
+        let pinned = app.staticTexts["rebuild-pinned-home-title"]
+        XCTAssertTrue(home.waitForExistence(timeout: 8))
+        XCTAssertFalse(pinned.exists)
+        capture("Home at top", app)
+        app.swipeUp()
+        XCTAssertTrue(pinned.waitForExistence(timeout: 8))
+        XCTAssertTrue(home.isHittable)
+        XCTAssertTrue(app.buttons["Open profile"].isHittable)
+        capture("Home title and rails after swipe", app)
+        app.swipeDown()
+        app.swipeDown()
+        let unpinned = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pinned)
+        wait(for: [unpinned], timeout: 8)
+        capture("Home returned to top", app)
     }
 
     @MainActor

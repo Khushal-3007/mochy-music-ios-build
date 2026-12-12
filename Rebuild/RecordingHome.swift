@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RecordingHome: View {
-    private enum Feed: CaseIterable, Sendable { case home, explore, genres }
+    private enum Feed: String, CaseIterable, Sendable { case home, explore, genres }
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,6 +11,7 @@ struct RecordingHome: View {
     @State private var loading = true
     @State private var page: String?
     @State private var scrolled = false
+    @State private var headerShade = 0.0
     @State private var rollTask: Task<Void, Never>?
     @State private var rollIndex = 0
     @State private var recapOpen = false
@@ -46,13 +47,15 @@ struct RecordingHome: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 23) {
                     hero(height: heroHeight)
-                        .background {
-                            GeometryReader { geometry in
-                                let covered = geometry.frame(in: .named("recording-home")).minY < -(heroHeight * 0.5)
-                                Color.clear.onChange(of: covered, initial: true) { _, value in
-                                    withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.6)) {
-                                        scrolled = value
-                                    }
+                        .onGeometryChange(for: Int.self) { geometry in
+                            let distance = -geometry.frame(in: .named("recording-home")).minY
+                            return Int((min(1, max(0, distance / heroHeight)) * 40).rounded())
+                        } action: { step in
+                            headerShade = min(1, max(0, Double(step - 10) / 14))
+                            let covered = step > 20
+                            if scrolled != covered {
+                                withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.6)) {
+                                    scrolled = covered
                                 }
                             }
                         }
@@ -141,6 +144,7 @@ struct RecordingHome: View {
                     .opacity(scrolled ? 1 : 0)
                     .blur(radius: scrolled ? 0 : 9)
                     .accessibilityHidden(!scrolled)
+                    .accessibilityIdentifier("rebuild-pinned-home-title")
             }
             Spacer()
             Button(action: openProfile) {
@@ -152,11 +156,11 @@ struct RecordingHome: View {
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
         .background {
-            if scrolled {
-                Rectangle().fill(.ultraThinMaterial).overlay(.black.opacity(0.68))
-                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-                    .ignoresSafeArea(edges: .top)
-            }
+            Rectangle().fill(.ultraThinMaterial).overlay(.black.opacity(0.73))
+                .mask { LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                .opacity(reduceMotion ? (scrolled ? 1 : 0) : headerShade)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
         }
     }
 
@@ -430,11 +434,38 @@ struct RecordingHome: View {
         if ProcessInfo.processInfo.environment["MOCHY_REBUILD_FIXTURE"] == "1" {
             let entry = CatalogCollection(id: "test-collection", title: "Release picks", detail: "",
                                           filter: .albums, artwork: nil)
-            online = [CatalogShelf(id: 0, title: "New music", entries: [.collection(entry)])]
+            if ProcessInfo.processInfo.environment["MOCHY_HOME_SCROLL_FIXTURE"] == "1" {
+                let tracks = (1...6).map {
+                    Track(id: "home-scroll-fixture-\($0)", source: .local, title: "Home demo track \($0)", artist: "Demo artist")
+                }
+                library.change { store in
+                    for (index, track) in tracks.enumerated() {
+                        store.tracks[track.id] = track
+                        if !store.history.contains(where: { $0.trackID == track.id }) {
+                            store.history.append(Played(trackID: track.id, date: Date(), listeningSeconds: Double(90 - index * 10)))
+                        }
+                    }
+                    if let first = tracks.first, !store.liked.contains(first.id) { store.liked.append(first.id) }
+                }
+                online = [
+                    CatalogShelf(id: 0, title: "New music", entries: [.collection(entry)]),
+                    CatalogShelf(id: 1, title: "More to explore", entries: tracks.map(CatalogEntry.track))
+                ]
+            } else {
+                online = [CatalogShelf(id: 0, title: "New music", entries: [.collection(entry)])]
+            }
             loading = false
             return
         }
         #endif
+        if online.isEmpty, explore.isEmpty, genres.isEmpty {
+            let cached = await HomeFeedCache.shared.readAll()
+            guard !Task.isCancelled else { return }
+            for feed in Feed.allCases {
+                if let shelves = cached[feed.rawValue] { publish(shelves, for: feed) }
+            }
+        }
+
         await withTaskGroup(of: (Feed, [CatalogShelf]).self) { group in
             for source in Feed.allCases {
                 group.addTask {
@@ -446,14 +477,19 @@ struct RecordingHome: View {
             }
             for await (source, items) in group {
                 guard !Task.isCancelled, !items.isEmpty else { continue }
-                switch source {
-                case .home: online = items
-                case .explore: explore = items
-                case .genres: genres = items
-                }
+                publish(items, for: source)
+                await HomeFeedCache.shared.write(items, for: source.rawValue)
             }
         }
         if !Task.isCancelled { loading = false }
+    }
+
+    private func publish(_ shelves: [CatalogShelf], for feed: Feed) {
+        switch feed {
+        case .home: online = shelves
+        case .explore: explore = shelves
+        case .genres: genres = shelves
+        }
     }
 
     private func heroPill(_ title: String, icon: String) -> some View {
@@ -517,5 +553,41 @@ struct RecordingRail: View {
                 }.padding(.horizontal, 23)
             }.scrollIndicators(.hidden)
         }
+    }
+}
+
+private actor HomeFeedCache {
+    static let shared = HomeFeedCache()
+
+    private struct Snapshot: Codable {
+        let timestamp: Date
+        let shelves: [CatalogShelf]
+    }
+
+    func readAll() -> [String: [CatalogShelf]] {
+        var result: [String: [CatalogShelf]] = [:]
+        let cutoff = Date().addingTimeInterval(-4 * 60 * 60)
+        for key in ["home", "explore", "genres"] {
+            guard let data = try? Data(contentsOf: file(for: key)),
+                  let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
+                  snapshot.timestamp >= cutoff else { continue }
+            result[key] = snapshot.shelves
+        }
+        return result
+    }
+
+    func write(_ shelves: [CatalogShelf], for key: String) {
+        let bounded = shelves.prefix(8).compactMap { shelf -> CatalogShelf? in
+            let entries = Array(shelf.entries.prefix(16).filter { $0.track?.media == nil })
+            guard !entries.isEmpty else { return nil }
+            return CatalogShelf(id: shelf.id, title: shelf.title, entries: entries)
+        }
+        guard !bounded.isEmpty,
+              let data = try? JSONEncoder().encode(Snapshot(timestamp: Date(), shelves: bounded)) else { return }
+        try? data.write(to: file(for: key), options: .atomic)
+    }
+
+    private func file(for key: String) -> URL {
+        URL.cachesDirectory.appendingPathComponent("recording-home-v1-\(key).json")
     }
 }
