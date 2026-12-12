@@ -113,9 +113,7 @@ struct RecordingHome: View {
                         RecordingRail(title: first.title, entries: first.entries)
                     }
                     if !history.isEmpty { historySection }
-                    if !artistPreviews.isEmpty {
-                        RecordingRail(title: "Artists", entries: artistPreviews.map(CatalogEntry.collection))
-                    }
+                    if !artistPreviews.isEmpty { artistPreviewRail }
                     if !relatedShelves.isEmpty {
                         ForEach(Array(relatedShelves.dropFirst())) { shelf in
                             RecordingRail(title: shelf.title, entries: shelf.entries)
@@ -338,6 +336,59 @@ struct RecordingHome: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var artistPreviewRail: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Artist List").font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58)).padding(.horizontal, 23)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 13) {
+                    ForEach(Array(artistPreviews.enumerated()), id: \.element.id) { index, artist in
+                        let matching = relatedShelves.first {
+                            $0.title.lowercased() == "more like " + artist.title.lowercased()
+                        }?.entries ?? []
+                        NavigationLink {
+                            if matching.isEmpty { RecordingCollection(collection: artist) }
+                            else { RecordingEntries(title: "Similar to \(artist.title)", entries: matching) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 15) {
+                                HStack(spacing: 10) {
+                                    RecordingArt(url: artist.artwork, pixels: 180)
+                                        .frame(width: 48, height: 48).clipShape(Circle())
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(matching.isEmpty ? "Artist" : "Similar to")
+                                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.68))
+                                        Text(artist.title).font(.system(size: 19, weight: .bold)).lineLimit(2)
+                                    }
+                                }
+                                if !matching.isEmpty {
+                                    HStack(spacing: 8) {
+                                        ForEach(matching.prefix(3)) { entry in
+                                            RecordingArt(url: entry.artwork, pixels: 220)
+                                                .frame(width: 67, height: 67)
+                                                .clipShape(.rect(cornerRadius: 10))
+                                        }
+                                    }.accessibilityHidden(true)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(16)
+                            .frame(width: 253, height: matching.isEmpty ? 139 : 205)
+                            .background {
+                                RoundedRectangle(cornerRadius: 18)
+                                    .fill(.linearGradient(colors: [
+                                        index.isMultiple(of: 2) ? Color(red: 0.11, green: 0.17, blue: 0.25)
+                                            : Color(red: 0.25, green: 0.13, blue: 0.17),
+                                        .black
+                                    ], startPoint: .top, endPoint: .bottom))
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }.scrollTargetLayout().padding(.horizontal, 23)
+            }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+        }
+    }
+
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             NavigationLink {
@@ -503,8 +554,8 @@ struct RecordingHome: View {
         rollTask = Task {
             defer { rollTask = nil }
             if !reduceMotion {
-                for frame in 0..<25 {
-                    do { try await Task.sleep(for: .milliseconds(62 + frame * 7)) } catch { return }
+                for frame in 0..<36 {
+                    do { try await Task.sleep(for: .milliseconds(48 + frame * 11)) } catch { return }
                     withAnimation(.easeOut(duration: 0.2)) { rollIndex += 1 }
                 }
             }
