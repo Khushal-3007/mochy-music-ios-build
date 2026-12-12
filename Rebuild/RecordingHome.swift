@@ -92,8 +92,8 @@ struct RecordingHome: View {
         .task { await reload() }
         .refreshable { await reload() }
         .onDisappear { rollTask?.cancel(); rollTask = nil }
-        .task(id: slides.map(\.id).joined(separator: "|")) {
-            guard !reduceMotion, !homeReviewFixture else { return }
+        .task(id: revealStage == .content ? slides.map(\.id).joined(separator: "|") : nil) {
+            guard revealStage == .content, !reduceMotion, !homeReviewFixture else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(5500)) } catch { return }
                 var ids = slides.map(\.id)
