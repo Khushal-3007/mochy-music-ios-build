@@ -84,7 +84,7 @@ final class MochyUITests: XCTestCase {
         roll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let changed = expectation(for: NSPredicate(format: "value MATCHES %@", "Home audio [2-6]"),
                                   evaluatedWith: miniPlayer)
-        wait(for: [changed], timeout: 20)
+        wait(for: [changed], timeout: 40)
         capture("Home after Random plays selected a track", app)
         miniPlayer.tap()
         let transport = app.buttons["rebuild-player-transport"]

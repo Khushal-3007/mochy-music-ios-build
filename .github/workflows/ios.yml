@@ -118,6 +118,7 @@ jobs:
           name: Mochy-iOS-Screenshots
           path: |
             build/screenshots/*.png
+            build/screenshots/*.mp4
             build/screenshots/manifest.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
