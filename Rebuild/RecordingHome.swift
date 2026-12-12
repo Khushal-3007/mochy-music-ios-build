@@ -152,7 +152,9 @@ struct RecordingHome: View {
                     .font(.system(size: 26))
                     .foregroundStyle(.white.opacity(0.7))
                     .frame(width: 44, height: 42)
-            }.buttonStyle(.plain).accessibilityLabel("Open profile")
+            }.buttonStyle(.plain)
+            .accessibilityLabel("Open profile")
+            .accessibilityValue(scrolled ? "Home title pinned" : "At top of Home")
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
         .background {

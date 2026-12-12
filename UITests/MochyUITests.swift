@@ -22,18 +22,20 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
         app.launch()
         let home = app.buttons["rebuild-tab-home"]
-        let pinned = app.descendants(matching: .any)["rebuild-pinned-home-title"].firstMatch
+        let profile = app.buttons["Open profile"]
         XCTAssertTrue(home.waitForExistence(timeout: 8))
-        XCTAssertFalse(pinned.exists)
+        XCTAssertTrue(profile.waitForExistence(timeout: 8))
+        XCTAssertEqual(profile.value as? String, "At top of Home")
         capture("Home at top", app)
         app.swipeUp()
-        XCTAssertTrue(pinned.waitForExistence(timeout: 8), "Home title must appear after scrolling past the hero")
+        let pinned = expectation(for: NSPredicate(format: "value == %@", "Home title pinned"), evaluatedWith: profile)
+        wait(for: [pinned], timeout: 8)
         XCTAssertTrue(home.isHittable, "The selected Home tab must remain actionable")
-        XCTAssertTrue(app.buttons["Open profile"].isHittable, "The profile button must remain actionable")
+        XCTAssertTrue(profile.isHittable, "The profile button must remain actionable")
         capture("Home title and rails after swipe", app)
         app.swipeDown()
         app.swipeDown()
-        let unpinned = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: pinned)
+        let unpinned = expectation(for: NSPredicate(format: "value == %@", "At top of Home"), evaluatedWith: profile)
         wait(for: [unpinned], timeout: 8)
         capture("Home returned to top", app)
     }
