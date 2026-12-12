@@ -14,6 +14,7 @@ struct RecordingHome: View {
     @State private var rollTask: Task<Void, Never>?
     @State private var rollIndex = 0
     @State private var recapOpen = false
+    let revealStage: HomeRevealStage
     let openProfile: () -> Void
 
     private var history: [Track] {
@@ -72,6 +73,16 @@ struct RecordingHome: View {
             .scrollIndicators(.hidden)
             .coordinateSpace(name: "recording-home")
             .ignoresSafeArea(.container, edges: .top)
+            .opacity(revealStage == .content ? 1 : 0)
+            .accessibilityHidden(revealStage != .content)
+            .allowsHitTesting(revealStage == .content)
+            .overlay(alignment: .bottomLeading) {
+                if revealStage == .placeholders {
+                    openingPlaceholders
+                        .padding(.bottom, player.track == nil ? 106 : 166)
+                        .transition(.opacity)
+                }
+            }
             .overlay(alignment: .top) { header }
         }
         .accessibilityIdentifier("rebuild-home")
@@ -95,6 +106,28 @@ struct RecordingHome: View {
                 }
             }
         }
+    }
+
+    private var openingPlaceholders: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Capsule().fill(.white.opacity(0.13)).frame(width: 44, height: 6)
+            HStack(spacing: 9) {
+                ForEach(0..<3) { _ in
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(Color(white: 0.14))
+                        .aspectRatio(1, contentMode: .fit)
+                }
+            }
+            HStack(spacing: 14) {
+                ForEach(0..<3) { _ in
+                    Capsule().fill(.white.opacity(0.12)).frame(maxWidth: .infinity).frame(height: 5)
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .accessibilityLabel("Loading Home")
+        .accessibilityIdentifier("home-opening-placeholders")
+        .allowsHitTesting(false)
     }
 
     private var header: some View {

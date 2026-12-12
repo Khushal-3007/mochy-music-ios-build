@@ -12,7 +12,12 @@ final class MochyUITests: XCTestCase {
         let home = app.buttons["rebuild-tab-home"]
         XCTAssertTrue(home.waitForExistence(timeout: 8))
         XCTAssertFalse(mark.exists)
-        capture("Home after Devify splash", app)
+        let hero = app.staticTexts["Release picks"].firstMatch
+        XCTAssertFalse(hero.exists, "Home chrome should precede the hero")
+        capture("Home chrome before the hero", app)
+        XCTAssertTrue(hero.waitForExistence(timeout: 8))
+        XCTAssertTrue(home.isHittable)
+        capture("Home after the reveal", app)
     }
 
     @MainActor

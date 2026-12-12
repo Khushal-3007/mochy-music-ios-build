@@ -18,7 +18,7 @@ struct MochyRebuildApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                RecordingShell()
+                RecordingShell(launchReady: !showingLaunchMark)
                     .allowsHitTesting(!showingLaunchMark)
                     .accessibilityHidden(showingLaunchMark)
 
@@ -71,7 +71,13 @@ struct RecordingBottomSpacer: View {
     }
 }
 
+enum HomeRevealStage {
+    case chrome, placeholders, content
+}
+
 struct RecordingShell: View {
+    let launchReady: Bool
+    @State private var homeRevealStage = HomeRevealStage.chrome
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @Environment(\.scenePhase) private var scenePhase
@@ -91,7 +97,7 @@ struct RecordingShell: View {
                     NavigationStack {
                         Group {
                             switch tab {
-                            case .home: RecordingHome(openProfile: { select(.profile) })
+                            case .home: RecordingHome(revealStage: homeRevealStage, openProfile: { select(.profile) })
                             case .search: RecordingSearch(openProfile: { select(.profile) })
                             case .library: RecordingLibrary(openProfile: { select(.profile) })
                             case .profile: RecordingProfile()
@@ -118,6 +124,19 @@ struct RecordingShell: View {
             }
         }
         .tint(.white)
+        .task(id: launchReady) {
+            guard launchReady, homeRevealStage == .chrome else { return }
+            if reduceMotion || expanded {
+                homeRevealStage = .content
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(1240))
+                withAnimation(.easeOut(duration: 0.16)) { homeRevealStage = .placeholders }
+                try await Task.sleep(for: .milliseconds(520))
+                withAnimation(.easeOut(duration: 0.30)) { homeRevealStage = .content }
+            } catch { return }
+        }
         #if DEBUG
         .task { await RecordingPlaybackFixture.startIfRequested(library: library, player: player) }
         #endif
@@ -144,7 +163,7 @@ struct RecordingShell: View {
 
     private var chrome: some View {
         VStack(spacing: 7) {
-            if let track = player.track {
+            if let track = player.track, tab != .home || homeRevealStage != .chrome {
                 HStack(spacing: 8) {
                     Button { setPlayer(true) } label: {
                         HStack(spacing: 10) {
@@ -250,6 +269,7 @@ struct RecordingShell: View {
     }
 
     private func select(_ item: RecordingTab) {
+        if item != .home { homeRevealStage = .content }
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { tab = item }
     }
 
