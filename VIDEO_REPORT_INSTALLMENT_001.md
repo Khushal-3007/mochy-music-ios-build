@@ -41,3 +41,9 @@ The native launch image now uses the approved Devify mark cropped from the suppl
 8. Audio Lab, EQ, effects and 3D room, mixer, output, quality, transitions, and DAC. Match visibly demonstrated controls and verify audio consequences independently where possible.
 
 A one-second luminance comparison against the previous 646.636300-second reference produced 647 sample pairs. On 8-bit luma the median mean absolute difference was 0.456 and the 95th percentile was 8.232. The largest pair difference was 30.656 at sample index 28. This supports using the previous scene map for navigation and checking timings and visuals against the new recording. The per-sample results are in outputs/mochy-compressed-analysis/prior-reference-luminance-comparison.csv.
+
+### Stage-one verification
+
+The iPhone simulator recording shows the silver mark centered on black and then fading into Home. The footage has a substantially longer held splash than the Android reference under this CI invocation. The workflows, startup paths, and devices differ, so these timestamps do not establish release-device timing. The launch and Home smoke test step passed. The physical iPhone launch is still awaiting review. [iOS recording](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48900022908/artifacts/16584203263)
+
+The unsigned device IPA is build commit c6d708279794bd0a2b914e1c7342b543d93e409b. Its verified SHA-256 is 0f225987baab7ff91d1661ea91d2dc03ca52d57d78888d7ba89b1df2898e7885. The verified IPA is in Downloads, and the workflow artifact includes the matching 85-file source archive. [Build artifact](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48900022908/artifacts/16584362085)
