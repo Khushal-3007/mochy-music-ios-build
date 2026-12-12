@@ -13,7 +13,8 @@ struct RecordingHome: View {
     @State private var scrolled = false
     @State private var headerShade = 0.0
     @State private var rollTask: Task<Void, Never>?
-    @State private var rollIndex = 0
+    @State private var rollPosition = 0.0
+    @State private var rollingPool: [Track]?
     @State private var recapOpen = false
     @State private var speedDialOpen = false
     @State private var relatedShelves: [CatalogShelf] = []
@@ -496,37 +497,11 @@ struct RecordingHome: View {
 
     private var gacha: some View {
         GeometryReader { geometry in
-            let items = rollPool
-            let safeIndex = items.isEmpty ? 0 : rollIndex % items.count
-            let current = items.indices.contains(safeIndex) ? items[safeIndex] : nil
+            let items = rollingPool ?? rollPool
             ZStack(alignment: .bottomLeading) {
-                RecordingArt(url: current?.artwork, pixels: 270).scaleEffect(1.22).blur(radius: 35)
-                    .overlay { LinearGradient(stops: [.init(color: .black.opacity(0.70), location: 0), .init(color: .clear, location: 0.46)], startPoint: .top, endPoint: .bottom) }
-                HStack(spacing: 0) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 76, weight: .black))
-                        .foregroundStyle(.pink.opacity(0.82))
-                        .frame(maxWidth: .infinity)
-                    VStack(spacing: 12) {
-                        ForEach([-1, 0, 1], id: \.self) { step in
-                            if !items.isEmpty {
-                                let item = items[(safeIndex + step + items.count) % items.count]
-                                RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560)
-                                    .frame(width: geometry.size.width * 0.56, height: geometry.size.width * 0.56)
-                                    .clipShape(.rect(cornerRadius: 26))
-                                    .opacity(step == 0 ? 1 : 0.46)
-                            }
-                        }
-                    }
-                    .frame(height: geometry.size.height * 0.81).offset(x: 9, y: -8)
-                }.frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .white, location: 0.60),
-                            .init(color: .white.opacity(0.86), location: 0.75),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
+                HomeCoverReel(tracks: items, position: rollPosition, size: geometry.size)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 gachaFeedFade.allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Gacha here!").foregroundStyle(.white.opacity(0.7))
@@ -553,19 +528,25 @@ struct RecordingHome: View {
 
     private func roll(_ pool: [Track]) {
         guard !pool.isEmpty, rollTask == nil else { return }
-        let poolIDs = pool.map(\.id)
-        let chosen = (pool.filter { $0.id != player.track?.id }.randomElement() ?? pool[0]).id
+        let item = pool.filter { $0.id != player.track?.id }.randomElement() ?? pool[0]
+        guard let goal = pool.firstIndex(where: { $0.id == item.id }) else { return }
+        let start = Int(rollPosition) % pool.count
+        let distance = (goal - start + pool.count) % pool.count
+        let steps = distance + ((max(0, 30 - distance) + pool.count - 1) / pool.count) * pool.count
+        rollingPool = pool
         rollTask = Task {
-            defer { rollTask = nil }
-            if !reduceMotion {
-                for frame in 0..<36 {
-                    do { try await Task.sleep(for: .milliseconds(48 + frame * 11)) } catch { return }
-                    withAnimation(.easeOut(duration: 0.2)) { rollIndex += 1 }
-                }
+            defer {
+                rollingPool = nil
+                rollTask = nil
             }
-            guard !Task.isCancelled, let item = pool.first(where: { $0.id == chosen }) else { return }
-            let current = rollPool.map(\.id)
-            rollIndex = current.firstIndex(of: chosen) ?? poolIDs.firstIndex(of: chosen) ?? 0
+            if !reduceMotion {
+                withAnimation(.timingCurve(0.16, 0.78, 0.24, 1, duration: 8.65)) {
+                    rollPosition = Double(start + steps)
+                }
+                do { try await Task.sleep(for: .milliseconds(8650)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            rollPosition = Double(rollPool.firstIndex(where: { $0.id == item.id }) ?? 0)
             player.startRadio(item)
             withAnimation(reduceMotion ? nil : .timingCurve(0.32, 0, 0.15, 1, duration: 0.7)) {
                 page = item.id
@@ -818,5 +799,73 @@ private actor HomeFeedCache {
 
     private func file(for key: String) -> URL {
         URL.cachesDirectory.appendingPathComponent("recording-home-v1-\(key).json")
+    }
+}
+
+private struct HomeCoverReel: View, Animatable {
+    let tracks: [Track]
+    var position: Double
+    let size: CGSize
+
+    var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
+
+    private func track(at index: Int) -> Track {
+        tracks[(index % tracks.count + tracks.count) % tracks.count]
+    }
+
+    var body: some View {
+        if !tracks.isEmpty {
+            let base = Int(floor(position))
+            let progress = position - Double(base)
+            let cell = size.width * 0.56
+            let stride = cell + 12
+            let current = track(at: base)
+            ZStack {
+                RecordingArt(url: current.artwork, fileName: current.filename, pixels: 270)
+                    .overlay {
+                        let next = track(at: base + 1)
+                        RecordingArt(url: next.artwork, fileName: next.filename, pixels: 270)
+                            .opacity(progress)
+                    }
+                    .scaleEffect(1.22)
+                    .blur(radius: 35)
+                    .overlay {
+                        LinearGradient(stops: [.init(color: .black.opacity(0.70), location: 0),
+                                               .init(color: .clear, location: 0.46)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                HStack(spacing: 0) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 76, weight: .black))
+                        .foregroundStyle(.pink.opacity(0.82))
+                        .frame(maxWidth: .infinity)
+                    ZStack {
+                        ForEach((base - 1)...(base + 2), id: \.self) { index in
+                            let item = track(at: index)
+                            let displacement = Double(index) - position
+                            RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560)
+                                .frame(width: cell, height: cell)
+                                .clipShape(.rect(cornerRadius: 26))
+                                .opacity(max(0.46, 1 - abs(displacement) * 0.54))
+                                .offset(y: displacement * stride)
+                        }
+                    }
+                    .frame(width: cell, height: size.height * 0.81)
+                    .offset(x: 9, y: -8)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .mask {
+                    LinearGradient(stops: [.init(color: .white, location: 0.60),
+                                           .init(color: .white.opacity(0.86), location: 0.75),
+                                           .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        }
     }
 }
