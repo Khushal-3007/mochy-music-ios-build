@@ -63,9 +63,15 @@ final class MochyUITests: XCTestCase {
         let miniPlayer = app.buttons["Open player"]
         XCTAssertTrue(miniPlayer.waitForExistence(timeout: 8))
 
-        right.press(forDuration: 0.05, thenDragTo: left)
         let roll = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "roll!!")).firstMatch
-        XCTAssertTrue(roll.waitForExistence(timeout: 8))
+        // Selecting the first track inserts a Continue page ahead of Speed Dial.
+        // Lazy adjacent pages can exist in the hierarchy before they are on screen.
+        for _ in 0..<3 {
+            if roll.isHittable { break }
+            right.press(forDuration: 0.05, thenDragTo: left)
+        }
+        XCTAssertTrue(roll.isHittable, "Random plays must be visible after paging through Home")
+        capture("Random plays visible before rolling", app)
         roll.tap()
         let rolling = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rolling!")).firstMatch
         XCTAssertTrue(rolling.waitForExistence(timeout: 3))
