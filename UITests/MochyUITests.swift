@@ -82,10 +82,9 @@ final class MochyUITests: XCTestCase {
         }
         capture("Random plays visible before rolling", app)
         roll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let rolling = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "rolling!")).firstMatch
-        XCTAssertTrue(rolling.waitForExistence(timeout: 3))
-        let settled = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: rolling)
-        wait(for: [settled], timeout: 12)
+        let changed = expectation(for: NSPredicate(format: "value MATCHES %@", "Home audio [2-6]"),
+                                  evaluatedWith: miniPlayer)
+        wait(for: [changed], timeout: 20)
         capture("Home after Random plays selected a track", app)
         miniPlayer.tap()
         let transport = app.buttons["rebuild-player-transport"]

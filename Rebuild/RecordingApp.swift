@@ -180,6 +180,7 @@ struct RecordingShell: View {
                         .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Open player")
+                    .accessibilityValue(track.title)
                     Button { player.toggle() } label: {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill")
                             .frame(width: 34, height: 44)
