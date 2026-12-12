@@ -47,3 +47,11 @@ A one-second luminance comparison against the previous 646.636300-second referen
 The iPhone simulator recording shows the silver mark centered on black and then fading into Home. The footage has a substantially longer held splash than the Android reference under this CI invocation. The workflows, startup paths, and devices differ, so these timestamps do not establish release-device timing. The launch and Home smoke test step passed. The physical iPhone launch is still awaiting review. [iOS recording](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48900022908/artifacts/16584203263)
 
 The unsigned device IPA is build commit c6d708279794bd0a2b914e1c7342b543d93e409b. Its verified SHA-256 is 0f225987baab7ff91d1661ea91d2dc03ca52d57d78888d7ba89b1df2898e7885. The verified IPA is in Downloads, and the workflow artifact includes the matching 85-file source archive. [Build artifact](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48900022908/artifacts/16584362085)
+
+### Physical iPhone feedback and splash revision
+
+The submitted 7.455-second iPhone clip shows the Mochy icon darkening in the folder around 4.100 seconds, followed by a Home skeleton at 4.350 seconds and populated artwork by 5.100 seconds. The Devify mark is missing from the visible launch. This supersedes the earlier simulator-only launch acceptance.
+
+Commit aadb22be9e86388d6a2b2932c968cb252d09cbee adds an app-controlled splash above the existing shell. It holds the mark for 4.1 seconds once per running app instance, then uses a short fade or an immediate reveal with Reduce Motion. The focused simulator test requires the mark to appear and then disappear when Home becomes accessible. [Revised build and tests](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48904001648)
+
+Run 48904001648 passed the focused test. Its simulator screenshots capture the in-app Devify mark and then Home. The unsigned device IPA in Downloads has verified SHA-256 32e6217337e9c8067053a7e606b6cc55bce47af30834a5a56bedf7e233185d85. The revised cold launch still needs to be checked on the physical iPhone. [Captured simulator evidence](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/48904001648/artifacts/16585348261)
