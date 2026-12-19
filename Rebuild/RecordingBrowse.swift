@@ -224,7 +224,7 @@ struct RecordingLibrary: View {
                         }
                         HStack(spacing: 7) {
                             filterChip("Genres") {
-                                RecordingGroupList(title: "Genres", groups: Dictionary(grouping: songs.filter { !($0.album ?? "").isEmpty }, by: { $0.album ?? "Other" }))
+                                RecordingGroupList(title: "Genres", groups: Track.genreGroups(songs))
                             }
                             filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
                         }
@@ -326,6 +326,9 @@ struct RecordingGroupList: View {
     let groups: [String: [Track]]
     var body: some View {
         List {
+            if groups.isEmpty && title == "Genres" {
+                Text("No genre tags found in your library").foregroundStyle(.secondary)
+            }
             ForEach(groups.keys.sorted(), id: \.self) { name in
                 NavigationLink(name) { RecordingTrackList(title: name, tracks: groups[name] ?? []) }
             }

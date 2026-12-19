@@ -64,6 +64,16 @@ struct Track: Codable, Hashable, Identifiable {
     var filename: String? = nil
     var artistID: String? = nil
     var isrc: String? = nil
+    var genre: String? = nil
+
+    static func genreGroups(_ tracks: [Track]) -> [String: [Track]] {
+        var groups = [String: [Track]]()
+        for track in tracks {
+            guard let tag = track.genre?.nonEmpty else { continue }
+            groups[tag, default: []].append(track)
+        }
+        return groups
+    }
 
     var subtitle: String {
         [artist.isEmpty ? nil : artist, album].compactMap { $0 }.joined(separator: " · ")

@@ -113,8 +113,19 @@ final class Library: ObservableObject {
                 default: break
                 }
             }
+            var genre: String?
+            if let tags = try? await asset.load(.metadata) {
+                for tag in tags {
+                    guard let key = tag.identifier?.rawValue.split(separator: "/").last,
+                          ["TCON", "TCO", "©gen", "genre"].contains(String(key)) else { continue }
+                    if let value = (try? await tag.load(.stringValue))?.nonEmpty {
+                        genre = value
+                        break
+                    }
+                }
+            }
             let track = Track(id: "file:\(filename)", source: .local, title: title, artist: artist, album: album,
-                              duration: duration.seconds.isFinite ? duration.seconds : nil, filename: filename)
+                              duration: duration.seconds.isFinite ? duration.seconds : nil, filename: filename, genre: genre)
             if !change({ $0.save(track) }) {
                 try? FileManager.default.removeItem(at: destination)
                 if let cover { try? FileManager.default.removeItem(at: directory.appending(path: cover)) }

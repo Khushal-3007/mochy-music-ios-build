@@ -9,6 +9,11 @@ let rankingTime = Date(timeIntervalSince1970: 4_000_000)
 let rankA = Track(id: "local:rank-a", source: .local, title: "Rank A", artist: "Fixture")
 let rankB = Track(id: "local:rank-b", source: .local, title: "Rank B", artist: "Fixture")
 let rankC = Track(id: "local:rank-c", source: .local, title: "Rank C", artist: "Fixture")
+var genreFixture = rankA
+genreFixture.album = "Different album"
+genreFixture.genre = " Jazz "
+let genreGroups = Track.genreGroups([genreFixture, rankB])
+verify(genreGroups == ["Jazz": [genreFixture]], "Group trimmed genre tags independently of album and omit untagged tracks")
 var rankingLibrary = LibraryData()
 rankingLibrary.tracks = Dictionary(uniqueKeysWithValues: [rankA, rankB, rankC].map { ($0.id, $0) })
 rankingLibrary.history = [
