@@ -152,16 +152,20 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
         app.launch()
         let home = app.buttons["rebuild-tab-home"]
-        let profile = app.buttons["Open profile"]
+        let title = app.staticTexts["rebuild-pinned-home-title"]
         XCTAssertTrue(home.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Open profile"].waitForExistence(timeout: 8))
+        XCTAssertFalse(title.exists)
         app.swipeUp()
-        let pinned = expectation(for: NSPredicate(format: "value == %@", "Home title pinned"), evaluatedWith: profile)
-        wait(for: [pinned], timeout: 8)
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        let pinnedY = title.frame.midY
+        capture("QA Home before tab switch", app)
         app.buttons["rebuild-tab-search"].tap()
         XCTAssertTrue(app.textFields["rebuild-search"].waitForExistence(timeout: 8))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
         home.tap()
-        let restored = expectation(for: NSPredicate(format: "value == %@", "Home title pinned"), evaluatedWith: profile)
-        wait(for: [restored], timeout: 8)
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertEqual(title.frame.midY, pinnedY, accuracy: 2)
         capture("QA Home retains scroll across tabs", app)
     }
 
@@ -180,11 +184,12 @@ final class MochyUITests: XCTestCase {
         let jump = app.buttons["Jump to H"]
         XCTAssertTrue(jump.waitForExistence(timeout: 5))
         XCTAssertTrue(jump.isEnabled)
+        jump.tap()
         capture("QA All Songs alphabet and indexed list", app)
         query.tap()
         query.typeText("Home audio 4")
         XCTAssertTrue(app.staticTexts["1 songs"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.staticTexts["Home audio 3"].exists)
+        XCTAssertTrue(app.staticTexts["Home audio 3"].waitForNonExistence(timeout: 5))
         capture("QA All Songs filtered by an in-list query", app)
     }
 
@@ -216,7 +221,11 @@ final class MochyUITests: XCTestCase {
         }
         XCTAssertTrue(tile.waitForExistence(timeout: 8))
         capture("QA Home shows the Library playlist", app)
-        tile.tap()
+        let point = CGPoint(x: tile.frame.midX, y: tile.frame.minY + 50)
+        guard app.frame.insetBy(dx: 10, dy: 90).contains(point) else {
+            return XCTFail("Playlist artwork is outside the usable viewport")
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 8))
         capture("QA Home playlist opens its actual destination", app)
     }
