@@ -45,3 +45,12 @@ Screenshots and annotated-by-timeline contact sheets:
 ## Re-review gate
 
 Use the same installed iOS candidate for every paired replay. Seed stable media IDs, artwork, recommendation responses, profile stats and queue positions, then preserve the order of the recorded actions. Record continuous iOS and Android clips at comparable viewport dimensions and show paired frames at the gesture start, active drag, end and settled state. Inspect the selected media IDs and playback state on both sides. For network-dependent absence or failure, keep the affected check open. Reviewer approval requires closing H01–H09 and N01–N04 with current evidence. A fixture can approve an input/output contract for the action it actually exercises. It cannot by itself approve native device timing, account personalization, visual motion or end-to-end parity across the entire app.
+
+## Pass 2 · 5834fce · Changes required
+
+[Simulator contact sheet](file:///C:/Users/Khushal/Downloads/MochyMusic-preview-5834fce/QA.png) · [Run 50468929409](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50468929409). Three of five flows passed. Compared sampled sequences from android-roll-handoff.mp4, android-tab-library-profile.mp4 and android-return-home.mp4. No motion approval.
+
+- H08–H09 improved. Home audio 5 appears on the retained reel, mini-player and expanded player. Android changes the artwork and surrounding color as covers cycle. The local fixtures have no artwork and cannot establish that behavior or the winner timing.
+- H02–H05 remain open. The new playlist tile opens the correct empty playlist. The failed scroll recording ends at the pinned Home heading before the Search round trip, so restoration remains unproven.
+- N02 shows seven songs filtered to Home audio 4, with the erroneous count “1 songs”. The test failed. A single H section cannot exercise cross-letter jumps.
+- N03–N04 remain open. Android enters a greeting and membership card dashboard before expanding the profile. iOS shows an expanded Listener profile. Search retains Mochy QA and the mini-player retains Home audio 5, but the return capture shows Rewrap. Repeat with Random plays explicitly selected before leaving Home to test the recorded return state.

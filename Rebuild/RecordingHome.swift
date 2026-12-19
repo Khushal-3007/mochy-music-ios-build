@@ -155,7 +155,7 @@ struct RecordingHome: View {
                         .transition(.opacity)
                 }
             }
-            .overlay(alignment: .top) { header }
+            .overlay(alignment: .top) { if isActive { header } }
         }
         .fullScreenCover(isPresented: $recapOpen) {
             if let recap { RecordingRecap(data: recap) { recapOpen = false } }

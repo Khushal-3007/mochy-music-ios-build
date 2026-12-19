@@ -152,7 +152,7 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
         app.launch()
         let home = app.buttons["rebuild-tab-home"]
-        let title = app.staticTexts.matching(NSPredicate(format: "label == %@", "Home")).firstMatch
+        let title = app.staticTexts["rebuild-pinned-home-title"]
         XCTAssertTrue(home.waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Open profile"].waitForExistence(timeout: 8))
         XCTAssertFalse(title.exists)
@@ -162,7 +162,7 @@ final class MochyUITests: XCTestCase {
         capture("QA Home before tab switch", app)
         app.buttons["rebuild-tab-search"].tap()
         XCTAssertTrue(app.textFields["rebuild-search"].waitForExistence(timeout: 8))
-        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "Inactive Home heading remained exposed in Search")
         home.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 8))
         XCTAssertEqual(title.frame.midY, pinnedY, accuracy: 2)
