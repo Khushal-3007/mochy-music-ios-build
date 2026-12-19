@@ -357,7 +357,7 @@ struct RecordingTrackList: View {
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 9) {
-                    Text("\(visible.count) songs").foregroundStyle(.secondary)
+                    Text(visible.count == 1 ? "1 song" : "\(visible.count) songs").foregroundStyle(.secondary)
                     if let first = visible.first {
                         HStack {
                             Button("Play", systemImage: "play.fill") { player.start(first, in: visible) }
@@ -410,7 +410,7 @@ struct RecordingTrackList: View {
 
     private func trackRows(_ rows: [Track], queue: [Track]) -> some View {
         ForEach(Array(rows.enumerated()), id: \.offset) { _, track in
-            RecordingTrackRow(track: track, context: queue)
+            RecordingTrackRow(track: track, context: queue, indexed: alphabetical)
         }
     }
 
@@ -460,6 +460,7 @@ struct RecordingTrackRow: View {
     @EnvironmentObject private var library: Library
     let track: Track
     var context: [Track] = []
+    var indexed = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -467,6 +468,7 @@ struct RecordingTrackRow: View {
                 if context.isEmpty { player.startRadio(track) }
                 else { player.start(track, in: context) }
             } label: { RecordingTrackLabel(track: track) }.buttonStyle(.plain)
+                .accessibilityIdentifier((indexed ? "indexed-track-" : "track-") + track.id)
             Menu {
                 Button("Play next") { player.append(track, next: true) }
                 Button("Add to queue") { player.append(track) }

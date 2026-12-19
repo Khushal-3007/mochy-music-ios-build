@@ -152,7 +152,7 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["MOCHY_HOME_SCROLL_FIXTURE"] = "1"
         app.launch()
         let home = app.buttons["rebuild-tab-home"]
-        let title = app.staticTexts["rebuild-pinned-home-title"]
+        let title = app.staticTexts.matching(NSPredicate(format: "label == %@", "Home")).firstMatch
         XCTAssertTrue(home.waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Open profile"].waitForExistence(timeout: 8))
         XCTAssertFalse(title.exists)
@@ -186,10 +186,13 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(jump.isEnabled)
         jump.tap()
         capture("QA All Songs alphabet and indexed list", app)
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "indexed-track-"))
+        XCTAssertGreaterThan(rows.count, 1, "Expected multiple unfiltered songs")
         query.tap()
         query.typeText("Home audio 4")
-        XCTAssertTrue(app.staticTexts["1 songs"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Home audio 3"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 song"].waitForExistence(timeout: 8))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(rows.firstMatch.label.contains("Home audio 4"), rows.firstMatch.label)
         capture("QA All Songs filtered by an in-list query", app)
     }
 

@@ -157,7 +157,6 @@ struct RecordingHome: View {
             }
             .overlay(alignment: .top) { header }
         }
-        .accessibilityIdentifier("rebuild-home")
         .fullScreenCover(isPresented: $recapOpen) {
             if let recap { RecordingRecap(data: recap) { recapOpen = false } }
         }
