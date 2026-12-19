@@ -54,3 +54,9 @@ Use the same installed iOS candidate for every paired replay. Seed stable media 
 - H02–H05 remain open. The new playlist tile opens the correct empty playlist. The failed scroll recording ends at the pinned Home heading before the Search round trip, so restoration remains unproven.
 - N02 shows seven songs filtered to Home audio 4, with the erroneous count “1 songs”. The test failed. A single H section cannot exercise cross-letter jumps.
 - N03–N04 remain open. Android enters a greeting and membership card dashboard before expanding the profile. iOS shows an expanded Listener profile. Search retains Mochy QA and the mini-player retains Home audio 5, but the return capture shows Rewrap. Repeat with Random plays explicitly selected before leaving Home to test the recorded return state.
+
+## Home QA follow-up for 1f2a2d8
+
+[Run 50471443150](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50471443150) passed five simulator tests with zero failures. [17 captures](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50471443150/artifacts/17303590659) cover Speed Dial and Random playback, playlist creation and opening from Home, pinned heading across Search and back, All Songs H tap and filtering, and navigation with query retention. The inactive Home header is detached. A single filtered result now reads “1 song”. Imported genre grouping has a model check. Live metadata extraction needs device testing.
+
+The pinned heading check does not establish exact scroll offset. Multi-letter dragging, artwork and reel motion, Profile dashboard, cache behavior, live integrations and physical iPhone testing remain open. Reviewer approval pending. The unsigned arm64 IPA SHA-256 is 9f837c2e40fdaa9bd9b08649e16ecac3a1a525ee3db124ebfd82da856dcd5100. All 85 source archive files matched the build commit.

@@ -83,3 +83,9 @@ The user approved the revised splash. Stage two is limited to the cold-launch Ho
 The user approved the opening Home reveal and requested a faster startup. Stage three reduced launch delays, added a bounded Home catalog cache, and refined the first vertical Home scroll and pinned title. Build 0ec3276 passed both focused simulator tests in run 48918359040. The unsigned device IPA was verified and copied to Downloads. VIDEO_REPORT_INSTALLMENT_003.md records the evidence. The next timeline stage is the artist previews and recommendation rails after the first Home scroll. Await approval.
 
 Home remains the current approval stage. The Speed Dial selection and Random plays handoff passed the focused simulator test on c5dbef8. Installment 004 retains the test evidence and lists the remaining populated Home states and unverified animation details. Keep working on Home before moving to later screens.
+
+## Home QA follow-up for 1f2a2d8
+
+[Run 50471443150](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50471443150) passed five simulator tests with zero failures. [17 captures](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50471443150/artifacts/17303590659) cover Speed Dial and Random playback, playlist creation and opening from Home, pinned heading across Search and back, All Songs H tap and filtering, and navigation with query retention. The inactive Home header is detached. A single filtered result now reads “1 song”. Imported genre grouping has a model check. Live metadata extraction needs device testing.
+
+The pinned heading check does not establish exact scroll offset. Multi-letter dragging, artwork and reel motion, Profile dashboard, cache behavior, live integrations and physical iPhone testing remain open. Reviewer approval pending. The unsigned arm64 IPA SHA-256 is 9f837c2e40fdaa9bd9b08649e16ecac3a1a525ee3db124ebfd82da856dcd5100. All 85 source archive files matched the build commit.
