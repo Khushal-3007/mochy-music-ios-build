@@ -9,7 +9,18 @@ final class MochyUITests: XCTestCase {
         let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-mix-", "velora-mix-saved")).firstMatch
         let ready = live.waitForExistence(timeout: 40)
         capture("Velora catalog response", app)
-        XCTAssertTrue(ready, "No online mix returned")
+        guard ready else { XCTFail("No online mix returned"); return }
+        Thread.sleep(forTimeInterval: 8)
+        capture("Velora live Home", app)
+        live.tap()
+        let play = app.buttons["deck-play"]
+        let opened = play.waitForExistence(timeout: 30)
+        Thread.sleep(forTimeInterval: 6)
+        capture("Velora live deck", app)
+        XCTAssertTrue(opened, "No tracks in first online mix")
+        app.buttons["rebuild-tab-library"].tap()
+        Thread.sleep(forTimeInterval: 7)
+        capture("Velora live grid", app)
     }
 
     @MainActor
