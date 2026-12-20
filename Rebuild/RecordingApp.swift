@@ -218,13 +218,17 @@ struct RecordingShell: View {
             HStack(spacing: 4) {
                 dock(.home, "house")
                 dock(.deck, "music.note.list")
-                Button { adding = true } label: {
+                Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    adding = true
+                } label: {
                     Image(systemName: "plus").font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(Color.white)
                         .frame(width: 45, height: 45)
                         .background(Color.indigo, in: Circle())
-                        .frame(maxWidth: .infinity)
-                }.accessibilityLabel("Add music")
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Add music")
                 dock(.library, "square.stack")
                 dock(.search, "magnifyingglass")
             }

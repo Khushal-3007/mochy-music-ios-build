@@ -84,9 +84,16 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(rows.count, 1)
         app.keyboards.buttons["Done"].tap()
-        app.buttons["Add music"].tap()
-        XCTAssertTrue(app.buttons["Import files"].waitForExistence(timeout: 8))
-        app.buttons["Done"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        let add = app.buttons["Add music"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8))
+        add.tap()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8), "Add Music must present the library sheet")
+        let importFiles = app.buttons["Import files"]
+        if !importFiles.isHittable { app.swipeUp() }
+        XCTAssertTrue(importFiles.waitForExistence(timeout: 8))
+        done.tap()
     }
     @MainActor
     func testDevifySplashBeforeHome() {
