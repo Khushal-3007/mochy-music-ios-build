@@ -57,7 +57,15 @@ final class MochyUITests: XCTestCase {
         tab("Home").tap()
         let profile = app.buttons["Profile"].firstMatch
         guard profile.waitForExistence(timeout: 10) else { XCTFail("Profile entry missing"); return }
-        profile.tap()
+        // A native controller can briefly report an underlying view as non-hittable
+        // after its tab selection animation. Exercise the actual visible touch point.
+        if profile.isHittable { profile.tap() }
+        else {
+            let frame = profile.frame
+            XCTAssertTrue(app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)))
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        }
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 8))
         capture("11 Profile", app)
         app.swipeUp()
