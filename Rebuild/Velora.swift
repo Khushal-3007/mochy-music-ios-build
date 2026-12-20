@@ -199,7 +199,7 @@ struct VeloraHome: View {
                                         Text(mix.title).font(.system(size: 22, weight: .bold)).tracking(-0.7).lineLimit(2)
                                         Spacer(minLength: 4)
                                         Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                    }
+                                    }.frame(minHeight: 44).contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityIdentifier("velora-feature-" + mix.id)
                                 Sleeve(mix: mix).frame(height: w * 0.43).contentShape(Rectangle()).onTapGesture { open(mix) }
                                     .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
