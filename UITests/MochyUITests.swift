@@ -6,7 +6,7 @@ final class MochyUITests: XCTestCase {
     func testVeloraLiveCatalog() {
         let app = XCUIApplication()
         app.launch()
-        let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-mix-", "velora-mix-saved")).firstMatch
+        let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-feature-", "velora-feature-saved")).firstMatch
         let ready = live.waitForExistence(timeout: 40)
         capture("Velora catalog response", app)
         guard ready else { XCTFail("No online mix returned"); return }
@@ -35,7 +35,7 @@ final class MochyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
         app.launch()
-        let mix = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-mix-")).firstMatch
+        let mix = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
         guard mix.waitForExistence(timeout: 25) else { capture("Velora load failure", app); XCTFail("No mix"); return }
         capture("Velora Home", app)
         mix.tap()
@@ -50,7 +50,7 @@ final class MochyUITests: XCTestCase {
         let search = app.textFields["velora-grid-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         capture("Velora albums", app)
-        app.buttons["Return to Home"].tap()
+        app.buttons["rebuild-tab-home"].tap()
         XCTAssertTrue(mix.waitForExistence(timeout: 8))
         app.buttons["rebuild-tab-library"].tap()
         app.buttons["Playlists"].firstMatch.tap()

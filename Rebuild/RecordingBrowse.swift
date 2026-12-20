@@ -56,7 +56,7 @@ struct RecordingSearch: View {
                                             .foregroundStyle(.secondary)
                                         Text(term)
                                             .font(.system(size: 15))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(.primary)
                                         Spacer()
                                     }
                                     .contentShape(Rectangle())
@@ -98,7 +98,7 @@ struct RecordingSearch: View {
                                 Button(item.rawValue) { filter = item }
                                     .font(.system(size: 13, weight: .semibold))
                                     .padding(.horizontal, 13).frame(height: 33)
-                                    .background(.white.opacity(item == filter ? 0.23 : 0.08), in: Capsule())
+                                    .background(Color.indigo.opacity(item == filter ? 0.19 : 0.07), in: Capsule())
                                     .buttonStyle(.plain)
                             }
                         }
@@ -500,7 +500,7 @@ struct RecordingTrackRow: View {
                 }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
-                    .frame(width: 29, height: 29).background(.white.opacity(0.1), in: Circle())
+                    .frame(width: 44, height: 44).background(Color.primary.opacity(0.055), in: Circle())
             }.accessibilityLabel("Options for " + track.title)
         }
     }
@@ -515,7 +515,7 @@ struct RecordingTrackLabel: View {
                 .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Text(track.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }.contentShape(Rectangle())

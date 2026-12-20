@@ -76,6 +76,7 @@ struct RecordingShell: View {
     @State private var visitedTabs: Set<RecordingTab> = [.home]
     @StateObject private var velora = VeloraFeed()
     @State private var adding = false
+    @State private var previousMixTab = RecordingTab.home
     @State private var searchEditing = false
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
@@ -94,8 +95,8 @@ struct RecordingShell: View {
                                 tabRoot(item)
                                     .toolbar(.hidden, for: .navigationBar)
                             }
-                            .environment(\.colorScheme, item == .search || item == .profile ? .dark : .light)
-                            .tint(item == .search || item == .profile ? .white : .black)
+                            .environment(\.colorScheme, item == .profile ? .dark : .light)
+                            .tint(item == .profile ? .white : Color.indigo)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .opacity(item == tab ? 1 : 0)
                             .allowsHitTesting(item == tab)
@@ -105,7 +106,7 @@ struct RecordingShell: View {
 
                     if !expanded && !(tab == .search && searchEditing) { chrome }
                 }
-                .background(Color.black.ignoresSafeArea())
+                .background((tab == .profile ? Color.black : Color(red: 0.98, green: 0.975, blue: 0.96)).ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
                 .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }
             }
@@ -119,7 +120,7 @@ struct RecordingShell: View {
             }
         }
         .tint(.white)
-        .preferredColorScheme(!launchReady || expanded || tab == .search || tab == .profile ? .dark : .light)
+        .preferredColorScheme(!launchReady || expanded || tab == .profile ? .dark : .light)
         .environmentObject(velora)
         .task { await velora.load(library) }
         .sheet(isPresented: $adding) {
@@ -167,7 +168,7 @@ struct RecordingShell: View {
 
     private var chrome: some View {
         VStack(spacing: 7) {
-            if let track = player.track, tab != .home || homeRevealStage != .chrome {
+            if let track = player.track {
                 HStack(spacing: 8) {
                     Button { setPlayer(true) } label: {
                         HStack(spacing: 10) {
@@ -177,7 +178,7 @@ struct RecordingShell: View {
                                 .clipShape(.rect(cornerRadius: 9))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(track.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                                Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.77)).lineLimit(1)
+                                Text(track.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer(minLength: 2)
                         }
@@ -187,11 +188,11 @@ struct RecordingShell: View {
                     .accessibilityValue(track.title)
                     Button { player.toggle() } label: {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                            .frame(width: 34, height: 44)
+                            .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel(player.playing ? "Pause" : "Play")
                     Button { player.next() } label: {
-                        Image(systemName: "forward.fill").frame(width: 32, height: 44)
+                        Image(systemName: "forward.fill").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Next track")
                 }
@@ -199,44 +200,42 @@ struct RecordingShell: View {
                 .padding(.horizontal, 9)
                 .frame(height: 60)
                 .background(.regularMaterial, in: .rect(cornerRadius: 18))
-                .environment(\.colorScheme, .dark)
+                .environment(\.colorScheme, .light)
+                .foregroundStyle(Color.primary)
+                .overlay(alignment: .bottomLeading) {
+                    GeometryReader { geometry in
+                        Capsule().fill(Color.indigo).frame(width: geometry.size.width * (player.duration > 0 ? min(1, max(0, player.position / player.duration)) : 0), height: 2)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }.padding(.horizontal, 13).allowsHitTesting(false)
+                }
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.75), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                     if value.translation.height < -22 { setPlayer(true) }
                 })
             }
 
-            HStack(spacing: 0) {
-                if tab == .library {
-                    Button { select(.home) } label: {
-                        Image(systemName: "square.3.layers.3d").font(.title2).foregroundStyle(Color.indigo)
-                            .frame(width: 54, height: 52).background(.thinMaterial, in: Circle())
-                    }.accessibilityLabel("Return to Home")
-                    Button { adding = true } label: {
-                        Image(systemName: "music.note").frame(width: 54, height: 52)
-                    }.accessibilityLabel("Add music")
-                    dock(.deck, "opticaldisc")
-                } else {
+            HStack(spacing: 4) {
                 dock(.home, "house")
                 dock(.deck, "music.note.list")
                 Button { adding = true } label: {
-                    Image(systemName: "plus.circle.fill").font(.system(size: 26))
-                        .symbolRenderingMode(.palette).foregroundStyle(.gray, .white)
-                        .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
-                        .frame(maxWidth: .infinity).frame(height: 52)
+                    Image(systemName: "plus").font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 45, height: 45)
+                        .background(Color.indigo, in: Circle())
+                        .frame(maxWidth: .infinity)
                 }.accessibilityLabel("Add music")
-                dock(.library, tab == .library ? "square.3.layers.3d" : "diamond")
+                dock(.library, "square.stack")
                 dock(.search, "magnifyingglass")
-                }
             }
-            .frame(maxWidth: tab == .library ? 168 : .infinity)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.14), radius: 13, y: 6)
             .environment(\.colorScheme, .light)
-            .padding(.horizontal, 19)
+            .padding(.horizontal, 8)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .padding(.horizontal, 21)
         .padding(.bottom, 6)
     }
@@ -245,13 +244,12 @@ struct RecordingShell: View {
         Button { select(item) } label: {
             ZStack {
                 if item == tab {
-                    Circle().fill(.thinMaterial).shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+                    RoundedRectangle(cornerRadius: 24).fill(Color.indigo.opacity(0.11))
                         .matchedGeometryEffect(id: "active-tab", in: tabMotion)
                 }
                 Image(systemName: symbol).symbolVariant(item == tab ? .fill : .none)
                     .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(item == tab ? Color(red: 0.17, green: 0.14, blue: 0.46) : Color.white)
-                    .shadow(color: .black.opacity(0.6), radius: 2)
+                    .foregroundStyle(item == tab ? Color(red: 0.17, green: 0.14, blue: 0.46) : Color.primary.opacity(0.72))
             }.frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
             .accessibilityIdentifier("rebuild-tab-" + item.rawValue.lowercased())
@@ -259,6 +257,7 @@ struct RecordingShell: View {
     }
 
     private func showMix(_ mix: VeloraMix) {
+        if tab != .deck { previousMixTab = tab }
         velora.selection = mix
         select(.deck)
     }
@@ -267,7 +266,7 @@ struct RecordingShell: View {
         switch item {
         case .home:
             VeloraHome(profile: { select(.profile) }, open: showMix)
-        case .deck: VeloraDeck(back: { select(.home) })
+        case .deck: VeloraDeck(back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
         case .library: VeloraGrid(open: showMix)
@@ -278,6 +277,7 @@ struct RecordingShell: View {
     private func select(_ item: RecordingTab) {
         guard item != tab else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        searchEditing = false
         if item != .home { homeRevealStage = .content }
         visitedTabs.insert(item)
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { tab = item }
@@ -373,7 +373,7 @@ struct RecordingHeader: View {
             if let openProfile {
                 Button(action: openProfile) {
                     Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 26)).foregroundStyle(.white.opacity(0.76))
+                        .font(.system(size: 26)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 42)
                 }.buttonStyle(.plain).accessibilityLabel("Open profile")
             }
@@ -383,6 +383,6 @@ struct RecordingHeader: View {
 
 extension View {
     func recordingPanel(radius: CGFloat = 16) -> some View {
-        background(Color(white: 0.105), in: .rect(cornerRadius: radius))
+        background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: radius))
     }
 }
