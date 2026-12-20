@@ -83,7 +83,7 @@ struct RecordingShell: View {
     @State private var linkError: String?
     @State private var linkTask: Task<Void, Never>?
     @Namespace private var coverMotion
-    @Namespace private var tabMotion
+    @State private var systemTabHeight: CGFloat = 64
 
     var body: some View {
         ZStack {
@@ -104,7 +104,11 @@ struct RecordingShell: View {
                         }
                     }
 
-                    if !expanded && !(tab == .search && searchEditing) { chrome }
+                    if !expanded && !(tab == .search && searchEditing) {
+                        chrome
+                        NativeMusicTabBar(selection: tab, height: $systemTabHeight, onSelect: select)
+                            .ignoresSafeArea(.container, edges: .all)
+                    }
                 }
                 .background((tab == .profile ? Color.black : Color(red: 0.98, green: 0.975, blue: 0.96)).ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
@@ -215,61 +219,10 @@ struct RecordingShell: View {
                 })
             }
 
-            glassNavigation
-                .padding(.horizontal, 8)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 21)
-        .padding(.bottom, 6)
-    }
-
-    private var navigationItems: some View {
-        HStack(spacing: 4) {
-            dock(.home, "house")
-            dock(.deck, "music.note.list")
-            dock(.library, "square.stack")
-            dock(.search, "magnifyingglass")
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-    }
-
-    @ViewBuilder private var glassNavigation: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            navigationItems
-                .glassEffect(.regular.interactive(), in: Capsule())
-        } else {
-            legacyGlassNavigation
-        }
-        #else
-        legacyGlassNavigation
-        #endif
-    }
-
-    private var legacyGlassNavigation: some View {
-        navigationItems
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))
-            .shadow(color: .black.opacity(0.14), radius: 13, y: 6)
-    }
-
-    private func dock(_ item: RecordingTab, _ symbol: String) -> some View {
-        Button { select(item) } label: {
-            ZStack {
-                if item == tab {
-                    RoundedRectangle(cornerRadius: 24).fill(Color.indigo.opacity(0.11))
-                        .matchedGeometryEffect(id: "active-tab", in: tabMotion)
-                }
-                VStack(spacing: 3) {
-                    Image(systemName: symbol).symbolVariant(item == tab ? .fill : .none)
-                        .font(.system(size: 20, weight: .medium))
-                    Text(item.rawValue).font(.system(size: 10, weight: .medium))
-                }.foregroundStyle(item == tab ? Color.indigo : Color.primary.opacity(0.76))
-            }.frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
-            .accessibilityIdentifier("rebuild-tab-" + item.rawValue.lowercased())
-            .accessibilityAddTraits(item == tab ? .isSelected : [])
+        .padding(.bottom, systemTabHeight + 8)
     }
 
     private func showMix(_ mix: VeloraMix) {
