@@ -53,15 +53,41 @@ struct VeloraMix: Identifiable {
     }
 }
 
+private struct VeloraCover: View {
+    let song: Track?
+    let cover: URL?
+    let title: String
+    @EnvironmentObject private var library: Library
+
+    var body: some View {
+        if cover != nil || song?.filename.flatMap({ library.fileURL($0 + ".cover") }) != nil {
+            RecordingArt(url: cover, fileName: song?.filename, pixels: 800)
+        } else {
+            // Deterministic sleeves for untagged imports. Never replace supplied artwork.
+            let seed = title.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }
+            let color = Color(hue: Double((seed * 73) % 360) / 360, saturation: 0.82, brightness: 0.89)
+            GeometryReader { bounds in
+                let size = min(bounds.size.width, bounds.size.height)
+                ZStack {
+                    LinearGradient(colors: [color, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    ForEach(0..<10, id: \.self) { i in
+                        Circle().stroke(.white.opacity(0.34), lineWidth: size * 0.009)
+                            .frame(width: size * (0.45 + CGFloat(i) * 0.068))
+                            .offset(x: size * (seed.isMultiple(of: 2) ? 0.25 : -0.25), y: size * 0.15)
+                    }
+                    Text(title.uppercased()).font(.system(size: size * 0.15, weight: .black, design: .serif))
+                        .multilineTextAlignment(.center).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.6).padding(size * 0.1)
+                }.frame(width: bounds.size.width, height: bounds.size.height).clipped()
+            }
+        }
+    }
+}
+
 private struct Sleeve: View {
     var mix: VeloraMix
     var body: some View {
-        RecordingArt(url: mix.art, fileName: mix.tracks.first?.filename)
-            .overlay {
-                if mix.art == nil && mix.tracks.first?.filename == nil {
-                    Text(String(mix.title.prefix(1))).font(.largeTitle.bold()).foregroundStyle(.white)
-                }
-            }
+        VeloraCover(song: mix.tracks.first, cover: mix.art, title: mix.title)
     }
 }
 
@@ -144,7 +170,7 @@ struct VeloraHome: View {
                                 ZStack {
                                     Sleeve(mix: mix).frame(width: w * 0.28, height: w * 0.28).clipShape(Circle())
                                     ForEach(Array(mix.tracks.prefix(3).enumerated()), id: \.offset) { i, song in
-                                        RecordingArt(url: song.artwork, fileName: song.filename).frame(width: 26, height: 26).clipShape(Circle())
+                                        VeloraCover(song: song, cover: song.artwork, title: song.title).frame(width: 26, height: 26).clipShape(Circle())
                                             .shadow(radius: 4).offset(x: i == 0 ? -52 : 50, y: i == 0 ? 28 : CGFloat(i * 32 - 70))
                                     }
                                 }.padding(.top, 12)
@@ -207,15 +233,15 @@ struct VeloraDeck: View {
                     if let song = songs.randomElement() { player.start(song, in: songs.shuffled()) }
                 }
                 Link(destination: URL(string: "https://open.spotify.com")!) {
-                    Label("Open Spotify", systemImage: "waveform.circle.fill")
+                    Label { Text("Open Spotify") } icon: { Image("ProviderSpotify").renderingMode(.template).resizable().frame(width: 16, height: 16) }
                         .font(.caption).foregroundStyle(.secondary).padding(10)
                         .background(Color(white: 0.97), in: Capsule()).shadow(color: .black.opacity(0.13), radius: 6, y: 5)
                 }.padding(.top, 6)
                 if loading || (mix == nil && feed.busy) { ProgressView().padding(60) }
                 else if let chosen {
                     fan.padding(.top, 20)
-                    Text(chosen.artist).font(.subheadline).foregroundStyle(.secondary)
-                    Text(chosen.album ?? mix?.title ?? chosen.title).font(.title3.bold()).lineLimit(1).padding(.horizontal).padding(.vertical, 9)
+                    Text(chosen.artist.nonEmpty ?? mix?.title ?? "").font(.subheadline).foregroundStyle(.secondary)
+                    Text(chosen.album ?? chosen.title).font(.title3.bold()).lineLimit(1).padding(.horizontal).padding(.vertical, 9)
                     Text("\(songs.count) Tracks").font(.footnote).foregroundStyle(.secondary)
                     HStack(spacing: 0) {
                         Button { step(-1) } label: { Image(systemName: "backward.fill") }.accessibilityLabel("Previous cover")
@@ -231,7 +257,7 @@ struct VeloraDeck: View {
                         LazyHStack(spacing: 8) {
                             ForEach(songs.indices, id: \.self) { i in
                                 Button { index = i; player.start(songs[i], in: songs) } label: {
-                                    RecordingArt(url: songs[i].artwork, fileName: songs[i].filename)
+                                    VeloraCover(song: songs[i], cover: songs[i].artwork, title: songs[i].title)
                                         .frame(width: 149, height: 225)
                                         .overlay(alignment: .topLeading) { Text("\(i + 1)").font(.title.bold()).foregroundStyle(.white).padding(14) }
                                         .clipShape(.rect(cornerRadius: 21))
@@ -260,7 +286,7 @@ struct VeloraDeck: View {
                     if abs(offset) <= songs.count / 2 && !(songs.count == abs(offset) * 2 && offset < 0) {
                         let song = songs[(index + offset + songs.count) % songs.count]
                         let delta = CGFloat(offset) + max(-1, min(1, drag / 95))
-                        RecordingArt(url: song.artwork, fileName: song.filename)
+                        VeloraCover(song: song, cover: song.artwork, title: song.title)
                             .frame(width: size, height: size).clipShape(.rect(cornerRadius: 27))
                             .shadow(color: .black.opacity(0.38), radius: 11, y: 9)
                             .scaleEffect(1 - abs(delta) * 0.115)

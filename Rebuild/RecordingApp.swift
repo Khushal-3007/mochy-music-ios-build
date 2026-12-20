@@ -42,7 +42,6 @@ struct MochyRebuildApp: App {
             }
             .environmentObject(library)
             .environmentObject(player)
-            .preferredColorScheme(.dark)
         }
     }
 }
@@ -120,6 +119,7 @@ struct RecordingShell: View {
             }
         }
         .tint(.white)
+        .preferredColorScheme(!launchReady || expanded || tab == .search || tab == .profile ? .dark : .light)
         .environmentObject(velora)
         .task { await velora.load(library) }
         .sheet(isPresented: $adding) {
