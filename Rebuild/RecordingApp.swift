@@ -48,7 +48,7 @@ struct MochyRebuildApp: App {
 }
 
 enum RecordingTab: String, CaseIterable {
-    case home = "Home", search = "Search", library = "Library", profile = "Profile"
+    case home = "Home", deck = "Mixes", search = "Search", library = "Library", profile = "Profile"
 }
 
 struct RecordingBottomSpacer: View {
@@ -75,6 +75,8 @@ struct RecordingShell: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab = RecordingTab.home
     @State private var visitedTabs: Set<RecordingTab> = [.home]
+    @StateObject private var velora = VeloraFeed()
+    @State private var adding = false
     @State private var searchEditing = false
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
@@ -93,6 +95,8 @@ struct RecordingShell: View {
                                 tabRoot(item)
                                     .toolbar(.hidden, for: .navigationBar)
                             }
+                            .environment(\.colorScheme, item == .search || item == .profile ? .dark : .light)
+                            .tint(item == .search || item == .profile ? .white : .black)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .opacity(item == tab ? 1 : 0)
                             .allowsHitTesting(item == tab)
@@ -116,6 +120,14 @@ struct RecordingShell: View {
             }
         }
         .tint(.white)
+        .environmentObject(velora)
+        .task { await velora.load(library) }
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                RecordingLibrary(openProfile: { adding = false; select(.profile) })
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { adding = false } } }
+            }.preferredColorScheme(.dark)
+        }
         .task(id: launchReady) {
             guard launchReady, homeRevealStage == .chrome else { return }
             if reduceMotion || expanded {
@@ -194,69 +206,59 @@ struct RecordingShell: View {
             }
 
             HStack(spacing: 0) {
-                ForEach(RecordingTab.allCases, id: \.self) { item in
-                    Button { select(item) } label: {
-                        ZStack {
-                            if item == tab {
-                                Capsule()
-                                    .fill(.ultraThinMaterial)
-                                    .overlay {
-                                        Capsule().fill(.linearGradient(colors: [.white.opacity(0.13), .white.opacity(0.025)],
-                                                                        startPoint: .top, endPoint: .bottom))
-                                    }
-                                    .matchedGeometryEffect(id: "active-tab", in: tabMotion)
-                            }
-                            Image(navAsset(item, selected: item == tab))
-                                .renderingMode(.template).resizable().scaledToFit()
-                                .frame(width: 23, height: 23)
-                                .foregroundStyle(.white.opacity(item == tab ? 1 : 0.70))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.rawValue)
-                    .accessibilityIdentifier("rebuild-tab-" + item.rawValue.lowercased())
-                    .accessibilityAddTraits(item == tab ? .isSelected : [])
-                }
+                dock(.home, "house")
+                dock(.deck, "music.note.list")
+                Button { adding = true } label: {
+                    Image(systemName: "plus.circle.fill").font(.system(size: 26))
+                        .symbolRenderingMode(.palette).foregroundStyle(.gray, .white)
+                        .shadow(color: .black.opacity(0.25), radius: 4, y: 3)
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                }.accessibilityLabel("Add music")
+                dock(.library, tab == .library ? "square.3.layers.3d" : "diamond")
+                dock(.search, "magnifyingglass")
             }
-            .padding(7)
-            .background {
-                Capsule().fill(.ultraThinMaterial)
-                    .overlay {
-                        Capsule().fill(.linearGradient(colors: [.black.opacity(0.14), .black.opacity(0.42)],
-                                                        startPoint: .top, endPoint: .bottom))
-                    }
-                    .overlay {
-                        Capsule().strokeBorder(.linearGradient(colors: [.white.opacity(0.18), .white.opacity(0.04)],
-                                                                startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.4), radius: 12, y: 3)
-            }
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.14), radius: 13, y: 6)
+            .environment(\.colorScheme, .light)
+            .padding(.horizontal, 19)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 21)
         .padding(.bottom, 6)
     }
 
-    private func navAsset(_ item: RecordingTab, selected: Bool) -> String {
-        let suffix = selected ? "Filled" : ""
-        switch item {
-        case .home: return "NavHome" + suffix
-        case .search: return "NavSearch" + suffix
-        case .library: return "NavLibrary" + suffix
-        case .profile: return "NavMochy" + suffix
-        }
+    private func dock(_ item: RecordingTab, _ symbol: String) -> some View {
+        Button { select(item) } label: {
+            ZStack {
+                if item == tab {
+                    Circle().fill(.thinMaterial).shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+                        .matchedGeometryEffect(id: "active-tab", in: tabMotion)
+                }
+                Image(systemName: symbol).symbolVariant(item == tab ? .fill : .none)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(item == tab ? Color(red: 0.17, green: 0.14, blue: 0.46) : Color.white)
+                    .shadow(color: .black.opacity(0.6), radius: 2)
+            }.frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
+            .accessibilityIdentifier("rebuild-tab-" + item.rawValue.lowercased())
+            .accessibilityAddTraits(item == tab ? .isSelected : [])
+    }
+
+    private func showMix(_ mix: VeloraMix) {
+        velora.selection = mix
+        select(.deck)
     }
 
     @ViewBuilder private func tabRoot(_ item: RecordingTab) -> some View {
         switch item {
         case .home:
-            RecordingHome(revealStage: homeRevealStage, openProfile: { select(.profile) }, isActive: tab == .home)
+            VeloraHome(profile: { select(.profile) }, open: showMix)
+        case .deck: VeloraDeck(back: { select(.home) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
-        case .library: RecordingLibrary(openProfile: { select(.profile) })
+        case .library: VeloraGrid(open: showMix)
         case .profile: RecordingProfile()
         }
     }

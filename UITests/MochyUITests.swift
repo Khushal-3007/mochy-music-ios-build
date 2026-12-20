@@ -1,6 +1,36 @@
 import XCTest
 
 final class MochyUITests: XCTestCase {
+
+    @MainActor
+    func testVeloraFlow() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        let mix = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-mix-")).firstMatch
+        guard mix.waitForExistence(timeout: 25) else { capture("Velora load failure", app); XCTFail("No mix"); return }
+        capture("Velora Home", app)
+        mix.tap()
+        let play = app.buttons["deck-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
+        capture("Velora deck", app)
+        app.buttons["Next cover"].tap()
+        play.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
+        capture("Velora playback", app)
+        app.buttons["rebuild-tab-library"].tap()
+        let search = app.textFields["velora-grid-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        capture("Velora albums", app)
+        app.buttons["Playlists"].firstMatch.tap()
+        app.buttons["Change grid size"].tap()
+        search.tap()
+        search.typeText("Home audio 2")
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid-"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(rows.count, 1)
+        capture("Velora playlist search", app)
+    }
     @MainActor
     func testDevifySplashBeforeHome() {
         let app = XCUIApplication()
