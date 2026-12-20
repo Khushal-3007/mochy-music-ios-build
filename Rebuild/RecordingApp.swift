@@ -247,9 +247,11 @@ struct RecordingShell: View {
                     RoundedRectangle(cornerRadius: 24).fill(Color.indigo.opacity(0.11))
                         .matchedGeometryEffect(id: "active-tab", in: tabMotion)
                 }
-                Image(systemName: symbol).symbolVariant(item == tab ? .fill : .none)
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(item == tab ? Color(red: 0.17, green: 0.14, blue: 0.46) : Color.primary.opacity(0.72))
+                VStack(spacing: 3) {
+                    Image(systemName: symbol).symbolVariant(item == tab ? .fill : .none)
+                        .font(.system(size: 20, weight: .medium))
+                    Text(item.rawValue).font(.system(size: 10, weight: .medium))
+                }.foregroundStyle(item == tab ? Color.indigo : Color.primary.opacity(0.76))
             }.frame(maxWidth: .infinity).frame(height: 52).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(item.rawValue)
             .accessibilityIdentifier("rebuild-tab-" + item.rawValue.lowercased())

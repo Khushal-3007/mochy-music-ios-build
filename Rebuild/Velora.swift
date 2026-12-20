@@ -17,6 +17,31 @@ struct VeloraMix: Identifiable {
     @Published var failure: String?
     @Published var selection: VeloraMix?
     private var resolved: [String: [Track]] = [:]
+    private let cacheKey = "mochy.discovery.catalog.v1"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: cacheKey),
+           let shelves = try? JSONDecoder().decode([CatalogShelf].self, from: data) {
+            picks = Self.mixes(from: shelves)
+        }
+    }
+
+    private static func mixes(from shelves: [CatalogShelf]) -> [VeloraMix] {
+        var seen = Set<String>()
+        var result: [VeloraMix] = []
+        for shelf in shelves {
+            let songs = shelf.entries.compactMap(\.track)
+            if !songs.isEmpty {
+                result.append(VeloraMix(id: "shelf-\(shelf.id)", title: shelf.title, tracks: songs))
+            }
+            for case let .collection(collection) in shelf.entries
+                where collection.filter != .artists && seen.insert(collection.id).inserted {
+                result.append(VeloraMix(id: collection.id, title: collection.title, tracks: [],
+                                        cover: collection.artwork, remote: collection))
+            }
+        }
+        return result
+    }
 
     func tracks(for mix: VeloraMix) async throws -> [Track] {
         guard let remote = mix.remote else { return mix.tracks }
@@ -39,6 +64,7 @@ struct VeloraMix: Identifiable {
         do {
             #if DEBUG
             if ProcessInfo.processInfo.environment["VELORA_TEST"] == "1" {
+                picks = []
                 let tracks = try await RecordingPlaybackFixture.homeTracks(library: library)
                 picks = tracks.indices.map { i in
                     VeloraMix(id: tracks[i].id, title: tracks[i].title, tracks: Array(tracks[i...] + tracks[..<i]))
@@ -48,19 +74,13 @@ struct VeloraMix: Identifiable {
             #endif
             var shelves = (try? await Catalog.discovery(explore: false)) ?? []
             if shelves.isEmpty { shelves = try await Catalog.discovery(explore: true) }
-            var seen = Set<String>()
-            var result: [VeloraMix] = []
-            for shelf in shelves {
-                let songs = shelf.entries.compactMap(\.track)
-                if !songs.isEmpty {
-                    result.append(VeloraMix(id: "shelf-\(shelf.id)", title: shelf.title, tracks: songs))
-                }
-                for case let .collection(c) in shelf.entries where c.filter != .artists && seen.insert(c.id).inserted {
-                    result.append(VeloraMix(id: c.id, title: c.title, tracks: [], cover: c.artwork, remote: c))
-                }
-            }
+            let result = Self.mixes(from: shelves)
             if result.isEmpty { throw MusicError.noStream }
+            guard !Task.isCancelled else { return }
             picks = result
+            if let data = try? JSONEncoder().encode(shelves) {
+                UserDefaults.standard.set(data, forKey: cacheKey)
+            }
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
@@ -145,10 +165,8 @@ struct VeloraHome: View {
             VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { library.data.tracks[$0] })
         }
         let saved = library.data.saved.compactMap { library.data.tracks[$0] }
-        if feed.picks.isEmpty && !saved.isEmpty {
-            return [VeloraMix(id: "saved", title: "Saved songs", tracks: saved)] + local
-        }
-        return feed.picks + local
+        let savedMix = saved.isEmpty ? [] : [VeloraMix(id: "saved", title: "Saved songs", tracks: saved)]
+        return feed.picks + savedMix + local
     }
     var body: some View {
         GeometryReader { proxy in
@@ -166,6 +184,11 @@ struct VeloraHome: View {
                             actions: { Button("Retry") { Task { await feed.load(library) } } }
                         }
                     } else {
+                        if let failure = feed.failure {
+                            Button { Task { await feed.load(library) } } label: {
+                                Label("Refresh discovery", systemImage: "arrow.clockwise").font(.footnote)
+                            }.padding(.horizontal, 16).accessibilityHint(failure)
+                        }
                         heading("Discover")
                         rail(items, width: w * 0.78, interactive: true) { mix in
                             VStack(alignment: .leading, spacing: 3) {
@@ -418,6 +441,7 @@ struct VeloraGrid: View {
     @State private var query = ""
     @State private var albums: [VeloraMix] = []
     @State private var loadingAlbums = true
+    @FocusState private var searching: Bool
     @State private var columns = 3
     @State private var reverse = false
     let open: (VeloraMix) -> Void
@@ -430,7 +454,9 @@ struct VeloraGrid: View {
                 VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { saved.tracks[$0] })
             }
         } else {
-            let groups = Dictionary(grouping: saved.tracks.values, by: { ($0.artist + " / " + ($0.album?.nonEmpty ?? $0.title)) })
+            let ids = Set(saved.saved + saved.liked + Array(saved.downloads.keys))
+            let collectionTracks = ids.compactMap { saved.tracks[$0] }
+            let groups = Dictionary(grouping: collectionTracks, by: { ($0.artist + " / " + ($0.album?.nonEmpty ?? $0.title)) })
             local = groups.keys.sorted().map { VeloraMix(id: "local-" + $0, title: groups[$0]?.first?.album ?? groups[$0]?.first?.title ?? $0, tracks: groups[$0] ?? []) }
         }
         let remote = feed.picks.filter { playlists ? $0.remote?.filter != .albums : $0.remote?.filter == .albums }
@@ -455,6 +481,11 @@ struct VeloraGrid: View {
             HStack {
                 Image(systemName: "magnifyingglass")
                 TextField("Find albums or playlists", text: $query).accessibilityIdentifier("velora-grid-search")
+                    .focused($searching).submitLabel(.done).onSubmit { searching = false }
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .accessibilityLabel("Clear collection search")
+                }
             }.padding(.horizontal, 16).frame(height: 46).background(.white, in: Capsule()).shadow(color: .black.opacity(0.08), radius: 6, y: 3)
             ScrollView {
                 let items = data
@@ -465,7 +496,7 @@ struct VeloraGrid: View {
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
                     ForEach(items) { mix in
-                        Button { open(mix) } label: {
+                        Button { searching = false; open(mix) } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
                                 Text(mix.title).font(.caption2.weight(.semibold)).lineLimit(1)

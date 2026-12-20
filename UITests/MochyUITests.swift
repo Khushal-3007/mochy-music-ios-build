@@ -8,26 +8,17 @@ final class MochyUITests: XCTestCase {
         app.launch()
         let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-feature-", "velora-feature-saved")).firstMatch
         let ready = live.waitForExistence(timeout: 40)
-        capture("Velora catalog response", app)
         guard ready else { XCTFail("No online mix returned"); return }
-        Thread.sleep(forTimeInterval: 8)
-        capture("Velora live Home", app)
         live.tap()
         let play = app.buttons["deck-play"]
         let opened = play.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 6)
-        capture("Velora live deck", app)
         XCTAssertTrue(opened, "No tracks in first online mix")
         app.buttons["rebuild-tab-library"].tap()
         let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid-")).firstMatch
         let hasAlbum = tile.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 7)
-        capture("Velora live grid", app)
         guard hasAlbum else { XCTFail("No live albums"); return }
         tile.tap()
         XCTAssertTrue(play.waitForExistence(timeout: 30))
-        Thread.sleep(forTimeInterval: 4)
-        capture("Velora album opened", app)
     }
 
     @MainActor
@@ -36,20 +27,19 @@ final class MochyUITests: XCTestCase {
         app.launchEnvironment["VELORA_TEST"] = "1"
         app.launch()
         let mix = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
-        guard mix.waitForExistence(timeout: 25) else { capture("Velora load failure", app); XCTFail("No mix"); return }
-        capture("Velora Home", app)
+        guard mix.waitForExistence(timeout: 25) else { XCTFail("No mix"); return }
+        let direct = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Home audio")).firstMatch
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        direct.tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
         mix.tap()
         let play = app.buttons["deck-play"]
         XCTAssertTrue(play.waitForExistence(timeout: 10))
-        capture("Velora deck", app)
         app.buttons["Next cover"].tap()
-        play.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 10))
-        capture("Velora playback", app)
         app.buttons["rebuild-tab-library"].tap()
         let search = app.textFields["velora-grid-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))
-        capture("Velora albums", app)
         app.buttons["rebuild-tab-home"].tap()
         XCTAssertTrue(mix.waitForExistence(timeout: 8))
         app.buttons["rebuild-tab-library"].tap()
@@ -60,7 +50,10 @@ final class MochyUITests: XCTestCase {
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid-"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 8))
         XCTAssertEqual(rows.count, 1)
-        capture("Velora playlist search", app)
+        app.keyboards.buttons["Done"].tap()
+        app.buttons["Add music"].tap()
+        XCTAssertTrue(app.buttons["Import files"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
     }
     @MainActor
     func testDevifySplashBeforeHome() {
