@@ -13,6 +13,7 @@ with zipfile.ZipFile(path) as package:
     assert package.testzip() is None
     app = "Payload/Mochy.app/"
     info = plistlib.loads(package.read(app + "Info.plist"))
+    assert info["CFBundleDisplayName"] == "Music X", info
     assert info["CFBundleIdentifier"] == "com.mochyy.mochyios", info
     assert info["MinimumOSVersion"] == "17.0", info
     assert info["UIDeviceFamily"] == [1], info

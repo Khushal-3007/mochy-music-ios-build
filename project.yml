@@ -24,7 +24,7 @@ targets:
     info:
       path: Mochy/Info.plist
       properties:
-        CFBundleDisplayName: Mochy
+        CFBundleDisplayName: Music X
         CFBundleShortVersionString: "0.11.0"
         CFBundleVersion: "12"
         LSRequiresIPhoneOS: true

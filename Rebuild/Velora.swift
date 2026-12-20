@@ -131,7 +131,7 @@ private struct Masthead: View {
     let trailing: () -> Void
     var body: some View {
         ZStack {
-            Text("mochy").font(.system(size: 30, weight: .heavy, design: .rounded))
+            Text("Music X").font(.system(size: 30, weight: .heavy, design: .rounded))
                 .tracking(-2).foregroundStyle(ink)
             HStack {
                 icon(back ? "arrow.left" : "person.crop.circle.fill", back ? "Back" : "Profile", leading)

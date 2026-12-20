@@ -465,7 +465,7 @@ struct RecordingSettingsView: View {
                 }
             }
             Section("About") {
-                Link("Mochy Music source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
+                Link("Music X · Mochy source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
             }
             Section {
                 RecordingBottomSpacer()

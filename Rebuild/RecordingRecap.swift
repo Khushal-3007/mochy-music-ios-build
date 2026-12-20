@@ -224,7 +224,7 @@ struct RecordingScratchCard: View {
     }
 
     private var barcode: some View {
-        let bytes = Array((username.nonEmpty ?? "Mochy").utf8)
+        let bytes = Array((username.nonEmpty ?? "Music X").utf8)
         return HStack(spacing: 2) {
             ForEach(0..<55) { index in
                 Rectangle().frame(width: (Int(bytes[index % bytes.count]) + index) % 4 == 0 ? 3 : 1)

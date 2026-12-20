@@ -153,7 +153,7 @@ struct RecordingShell: View {
             if phase != .active { player.checkpoint() }
         }
         .onOpenURL { url in open(url) }
-        .alert("Mochy Music", isPresented: Binding(
+        .alert("Music X", isPresented: Binding(
             get: { player.error != nil || library.error != nil },
             set: { if !$0 { player.error = nil; library.error = nil } }
         )) {
