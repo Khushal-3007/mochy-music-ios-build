@@ -8,6 +8,7 @@ struct RecordingProfile: View {
     @AppStorage("profile.code") private var profileCode = ""
     @State private var editingProfile = false
     @State private var draftName = ""
+    let onBack: () -> Void
 
     private var recentTracks: [Track] {
         var seen = Set<String>()
@@ -28,6 +29,22 @@ struct RecordingProfile: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 20, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .background(.white.opacity(0.10), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back to previous tab")
+                    .accessibilityIdentifier("musicx-profile-back")
+                    Spacer()
+                    Text("Profile").font(.headline).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                }
+
                 // Avatar + Display name + Profile ID + Edit profile pill
                 VStack(alignment: .leading, spacing: 10) {
                     Image(systemName: "person.crop.circle.fill")

@@ -24,7 +24,7 @@ struct MochyRebuildApp: App {
 
                 if showingLaunchMark {
                     Image("RecordingSplashMark")
-                        .accessibilityLabel("Devify")
+                        .accessibilityLabel("Music X")
                         .accessibilityIdentifier("recording-launch-mark")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.black)
@@ -77,6 +77,7 @@ struct RecordingShell: View {
     @StateObject private var velora = VeloraFeed()
     @State private var adding = false
     @State private var previousMixTab = RecordingTab.home
+    @State private var previousProfileTab = RecordingTab.home
     @State private var searchEditing = false
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
@@ -106,7 +107,7 @@ struct RecordingShell: View {
 
                     if !expanded && !(tab == .search && searchEditing) {
                         chrome
-                        NativeMusicTabBar(selection: tab, height: $systemTabHeight, onSelect: select)
+                        NativeMusicTabBar(selection: tab == .profile ? previousProfileTab : tab, height: $systemTabHeight, onSelect: select)
                             .ignoresSafeArea(.container, edges: .all)
                     }
                 }
@@ -234,12 +235,12 @@ struct RecordingShell: View {
     @ViewBuilder private func tabRoot(_ item: RecordingTab) -> some View {
         switch item {
         case .home:
-            VeloraHome(profile: { select(.profile) }, open: showMix)
+            VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix)
         case .deck: VeloraDeck(back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
         case .library: VeloraGrid(open: showMix, manage: { adding = true })
-        case .profile: RecordingProfile()
+        case .profile: RecordingProfile(onBack: { select(previousProfileTab) })
         }
     }
 
@@ -247,6 +248,7 @@ struct RecordingShell: View {
         guard item != tab else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         searchEditing = false
+        if item == .profile { previousProfileTab = tab }
         if item != .home { homeRevealStage = .content }
         visitedTabs.insert(item)
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { tab = item }
@@ -259,16 +261,24 @@ struct RecordingShell: View {
     }
 
     private func open(_ incoming: URL) {
+        linkTask?.cancel()
         let value = incoming.scheme == "mochy-ios"
             ? URLComponents(url: incoming, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value
             : incoming.absoluteString
-        guard let value, let url = URL(string: value), url.scheme == "https" else { return }
-        let host = url.host?.lowercased()
-        linkTask?.cancel()
+        guard let value, let url = URL(string: value), url.scheme?.lowercased() == "https",
+              let hostName = url.host, !hostName.isEmpty else {
+            linkError = MusicError.invalidURL.localizedDescription
+            return
+        }
+        let host = hostName.lowercased()
         linkTask = Task {
             let candidate = host == "youtu.be" ? url.lastPathComponent :
                 URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "v" })?.value
-            if let candidate, ["youtu.be", "www.youtube.com", "music.youtube.com", "youtube.com"].contains(host ?? "") {
+            if ["youtu.be", "www.youtube.com", "music.youtube.com", "youtube.com"].contains(host) {
+                guard let candidate = candidate?.nonEmpty else {
+                    if !Task.isCancelled { linkError = MusicError.invalidURL.localizedDescription }
+                    return
+                }
                 do {
                     guard let track = try await Catalog.linkedTrack(videoID: candidate) else { throw MusicError.invalidURL }
                     if !Task.isCancelled { player.startRadio(track, fromLink: true) }

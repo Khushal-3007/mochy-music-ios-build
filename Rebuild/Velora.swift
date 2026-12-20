@@ -136,7 +136,7 @@ private struct Masthead: View {
             HStack {
                 icon(back ? "arrow.left" : "person.crop.circle.fill", back ? "Back" : "Profile", leading)
                 Spacer()
-                icon(back ? "sparkles" : "bell.fill", back ? "Shuffle" : "New releases", trailing)
+                icon(back ? "sparkles" : "rectangle.stack", back ? "Shuffle" : "Browse mixes", trailing)
             }
         }.padding(.horizontal, 16).padding(.vertical, 8)
     }
@@ -144,9 +144,7 @@ private struct Masthead: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 21)).frame(width: 46, height: 46)
                 .background(Color(white: 0.965), in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if !back { Circle().fill(ink).frame(width: 8).padding(4) }
-                }
+
         }.accessibilityLabel(name)
     }
 }
@@ -158,6 +156,8 @@ struct VeloraHome: View {
     @State private var starting: String?
     @State private var playTask: Task<Void, Never>?
     let profile: () -> Void
+    let browseLibrary: () -> Void
+    let browseSearch: () -> Void
     let open: (VeloraMix) -> Void
     @State private var releases = false
     private var mixes: [VeloraMix] {
@@ -176,12 +176,24 @@ struct VeloraHome: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Masthead(back: false, leading: profile) { releases = true }
                     if items.isEmpty {
-                        if feed.busy { ProgressView().frame(maxWidth: .infinity).padding(60) }
-                        else {
+                        if feed.busy {
+                            loadingCards(width: w)
+                        } else {
                             ContentUnavailableView {
-                                Label("Music unavailable", systemImage: "music.note")
-                            } description: { Text(feed.failure ?? "Pull down to refresh") }
-                            actions: { Button("Retry") { Task { await feed.load(library) } } }
+                                Label(feed.failure == nil ? "Discover music" : "Music unavailable", systemImage: "music.note")
+                            } description: {
+                                Text(feed.failure == nil ? "Refresh to discover mixes, or find music in Search." : "Check your connection and try again. Your library is still available.")
+                            } actions: {
+                                VStack(spacing: 12) {
+                                    Button("Retry") { Task { await feed.load(library) } }
+                                        .buttonStyle(.borderedProminent)
+                                    HStack {
+                                        Button("Library", action: browseLibrary)
+                                        Button("Search", action: browseSearch)
+                                    }.buttonStyle(.bordered)
+                                }
+                                .tint(ink)
+                            }
                         }
                     } else {
                         if let failure = feed.failure {
@@ -189,58 +201,27 @@ struct VeloraHome: View {
                                 Label("Refresh discovery", systemImage: "arrow.clockwise").font(.footnote)
                             }.padding(.horizontal, 16).accessibilityHint(failure)
                         }
-                        rail(items, width: w * 0.69, interactive: true) { mix in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(mix.remote?.filter == .albums ? "Album" : "Featured mix")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Button { open(mix) } label: {
-                                    HStack {
-                                        Text(mix.title).font(.headline.weight(.bold)).tracking(-0.4).lineLimit(1)
-                                        Spacer(minLength: 4)
-                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                    }.frame(minHeight: 34).contentShape(Rectangle())
-                                }.buttonStyle(.plain).accessibilityIdentifier("velora-feature-" + mix.id)
-                                Sleeve(mix: mix).frame(height: w * 0.375).contentShape(Rectangle()).onTapGesture { open(mix) }
-                                    .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
-
-                                    .overlay(alignment: .bottom) {
-                                        HStack {
-                                            Text(mix.remote?.detail.nonEmpty ?? mix.tracks.prefix(3).compactMap { $0.artist.nonEmpty }.joined(separator: " · ").nonEmpty ?? "\(mix.tracks.count) tracks")
-                                                .font(.caption).lineLimit(2).foregroundStyle(.white)
-                                            Spacer()
-                                            Button { start(mix) } label: {
-                                                Group {
-                                                    if starting == mix.id { ProgressView().tint(.white) }
-                                                    else { Image(systemName: "play.fill") }
-                                                }.foregroundStyle(ink).frame(width: 44, height: 44).background(Color.white, in: Circle())
-                                            }.buttonStyle(.plain).accessibilityLabel("Play " + mix.title)
-                                        }.padding(13)
-                                    }
-                                    .clipShape(.rect(cornerRadius: 24)).shadow(color: .black.opacity(0.23), radius: 13, y: 10)
-                            }.lineLimit(1)
+                        rail(Array(items.prefix(3)), width: w * 0.69, interactive: true) { mix in
+                            featuredCard(mix, height: w * 0.375)
                         }
-                        heading("Picked for you")
-                        rail(Array(items.dropFirst(min(2, items.count - 1))), width: w * 0.45) { mix in
-                            VStack(spacing: 4) {
-                                ZStack {
-                                    Sleeve(mix: mix).frame(width: w * 0.28, height: w * 0.28).clipShape(Circle())
-                                    ForEach(Array(mix.tracks.prefix(3).enumerated()), id: \.offset) { i, song in
-                                        VeloraCover(song: song, cover: song.artwork, title: song.title).frame(width: 26, height: 26).clipShape(Circle())
-                                            .shadow(radius: 4).offset(x: i == 0 ? -52 : 50, y: i == 0 ? 28 : CGFloat(i * 32 - 70))
-                                    }
-                                }.padding(.top, 12)
+                        if items.count > 3 {
+                            heading("Explore mixes")
+                            rail(Array(items.dropFirst(3).prefix(10)), width: w * 0.45) { mix in
+                                VStack(spacing: 4) {
+                                    ZStack {
+                                        Sleeve(mix: mix).frame(width: w * 0.28, height: w * 0.28).clipShape(Circle())
+                                        ForEach(Array(mix.tracks.prefix(3).enumerated()), id: \.offset) { i, song in
+                                            VeloraCover(song: song, cover: song.artwork, title: song.title).frame(width: 26, height: 26).clipShape(Circle())
+                                                .shadow(radius: 4).offset(x: i == 0 ? -52 : 50, y: i == 0 ? 28 : CGFloat(i * 32 - 70))
+                                        }
+                                    }.padding(.top, 12)
 
-                                Text(mix.title).font(.headline)
-                                Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) tracks").font(.system(size: 10)).foregroundStyle(.secondary)
-                            }.lineLimit(2).padding(.horizontal, 10).padding(.bottom, 14).frame(maxWidth: .infinity)
-                                .background(Color(white: 0.975), in: .rect(cornerRadius: 30))
-                                .shadow(color: .black.opacity(0.08), radius: 10, y: 7)
-                        }
-                        heading("More to explore")
-                        rail(Array(items.reversed()), width: w * 0.45) { mix in
-                            Sleeve(mix: mix).frame(height: w * 0.55)
-                                .overlay(alignment: .topLeading) { Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption2).padding(7).background(.thinMaterial, in: Capsule()).padding(10) }
-                                .clipShape(.rect(cornerRadius: 20))
+                                    Text(mix.title).font(.headline)
+                                    Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) tracks").font(.caption2).foregroundStyle(.secondary)
+                                }.lineLimit(2).padding(.horizontal, 10).padding(.bottom, 14).frame(maxWidth: .infinity)
+                                    .background(Color(white: 0.975), in: .rect(cornerRadius: 30))
+                                    .shadow(color: .black.opacity(0.08), radius: 10, y: 7)
+                            }
                         }
                         if !library.data.history.isEmpty {
                             heading("Recently played")
@@ -260,6 +241,14 @@ struct VeloraHome: View {
                                 }.padding(.horizontal, 16)
                             }.scrollIndicators(.hidden)
                         }
+                        if items.count > 13 {
+                            heading("More to explore")
+                            rail(Array(items.dropFirst(13)), width: w * 0.45) { mix in
+                                Sleeve(mix: mix).frame(height: w * 0.55)
+                                    .overlay(alignment: .topLeading) { Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption2).padding(7).background(.thinMaterial, in: Capsule()).padding(10) }
+                                    .clipShape(.rect(cornerRadius: 20))
+                            }
+                        }
                     }
                     RecordingBottomSpacer()
                 }
@@ -268,10 +257,77 @@ struct VeloraHome: View {
         .sheet(isPresented: $releases) {
             NavigationStack {
                 List(feed.picks) { mix in Button(mix.title) { releases = false; open(mix) } }
-                    .navigationTitle("New releases").tint(ink)
+                    .navigationTitle("Browse mixes").tint(ink)
             }
         }
     }
+    private func featuredCard(_ mix: VeloraMix, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ZStack(alignment: .bottomTrailing) {
+                Button { open(mix) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mix.remote?.filter == .albums ? "Album" : "Featured mix")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Text(mix.title).font(.headline.weight(.bold)).tracking(-0.4).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        }
+                        .frame(minHeight: 44)
+                        Sleeve(mix: mix)
+                            .frame(height: height)
+                            .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.72)],
+                                                    startPoint: .top, endPoint: .bottom))
+                            .overlay(alignment: .bottomLeading) {
+                                Text(mix.remote?.detail.nonEmpty ?? mix.tracks.prefix(3).compactMap { $0.artist.nonEmpty }.joined(separator: " · ").nonEmpty ?? "\(mix.tracks.count) tracks")
+                                    .font(.caption).lineLimit(2).foregroundStyle(.white)
+                                    .padding(.leading, 13).padding(.trailing, 70).padding(.bottom, 13)
+                            }
+                            .clipShape(.rect(cornerRadius: 24))
+                            .shadow(color: .black.opacity(0.23), radius: 13, y: 10)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mix.title)
+                .accessibilityHint("Open mix")
+                .accessibilityIdentifier("velora-feature-" + mix.id)
+
+                Button { start(mix) } label: {
+                    Group {
+                        if starting == mix.id { ProgressView().tint(ink) }
+                        else { Image(systemName: "play.fill") }
+                    }.foregroundStyle(ink)
+                        .frame(width: 44, height: 44)
+                        .background(Color.white, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play " + mix.title)
+                .padding(13)
+            }
+        }
+    }
+
+    private func loadingCards(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ProgressView("Loading music")
+                .font(.subheadline)
+                .tint(ink)
+                .padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.12)).frame(width: 105, height: 13)
+                RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.15)).frame(width: 160, height: 23)
+                RoundedRectangle(cornerRadius: 24).fill(.gray.opacity(0.11)).frame(width: width * 0.69, height: width * 0.375)
+            }.padding(.horizontal, 16).accessibilityHidden(true)
+            HStack(spacing: 9) {
+                ForEach(0..<2) { _ in
+                    RoundedRectangle(cornerRadius: 24).fill(.gray.opacity(0.10))
+                        .frame(width: width * 0.45, height: width * 0.43)
+                }
+            }.padding(.horizontal, 16).accessibilityHidden(true)
+        }.padding(.top, 8)
+    }
+
     private func start(_ mix: VeloraMix) {
         playTask?.cancel()
         starting = mix.id
@@ -303,8 +359,8 @@ struct VeloraHome: View {
                             .buttonStyle(.plain).accessibilityLabel(mix.title).accessibilityIdentifier("velora-mix-" + mix.id)
                     }
                 }
-            }.scrollTargetLayout()
-        }.contentMargins(.horizontal, 16).scrollTargetBehavior(CardProximitySnap(stride: width + 9)).scrollIndicators(.hidden).scrollClipDisabled()
+            }.scrollTargetLayout().padding(.vertical, 6)
+        }.contentMargins(.horizontal, 16).scrollTargetBehavior(CardProximitySnap(stride: width + 9)).scrollIndicators(.hidden)
     }
 }
 
