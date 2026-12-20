@@ -3,6 +3,39 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testUntagCardScroll() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("No featured mix"); return }
+        feature.tap()
+        let fan = app.descendants(matching: .any).matching(identifier: "velora-fan").firstMatch
+        XCTAssertTrue(fan.waitForExistence(timeout: 8))
+
+        func expectPosition(_ position: Int) {
+            let settled = NSPredicate(format: "value == %@", "\(position) of 6")
+            expectation(for: settled, evaluatedWith: fan)
+            waitForExpectations(timeout: 7)
+        }
+        expectPosition(1)
+        app.buttons["Previous cover"].tap()
+        expectPosition(6)
+        app.buttons["Next cover"].tap()
+        expectPosition(1)
+
+        let center = fan.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        // Untag advances a full card for a 140-point drag.
+        let left = center.withOffset(CGVector(dx: -140, dy: 0))
+        center.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        expectPosition(2)
+        let right = center.withOffset(CGVector(dx: 140, dy: 0))
+        center.press(forDuration: 0.05, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.2)
+        expectPosition(1)
+        XCTAssertTrue(app.buttons["deck-play"].exists)
+    }
+
+    @MainActor
     func testVeloraLiveCatalog() {
         let app = XCUIApplication()
         app.launch()

@@ -189,19 +189,18 @@ struct VeloraHome: View {
                                 Label("Refresh discovery", systemImage: "arrow.clockwise").font(.footnote)
                             }.padding(.horizontal, 16).accessibilityHint(failure)
                         }
-                        heading("Discover")
-                        rail(items, width: w * 0.78, interactive: true) { mix in
-                            VStack(alignment: .leading, spacing: 3) {
+                        rail(items, width: w * 0.69, interactive: true) { mix in
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(mix.remote?.filter == .albums ? "Album" : "Featured mix")
-                                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.secondary)
                                 Button { open(mix) } label: {
                                     HStack {
-                                        Text(mix.title).font(.system(size: 22, weight: .bold)).tracking(-0.7).lineLimit(2)
+                                        Text(mix.title).font(.headline.weight(.bold)).tracking(-0.4).lineLimit(1)
                                         Spacer(minLength: 4)
                                         Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                    }.frame(minHeight: 44).contentShape(Rectangle())
+                                    }.frame(minHeight: 34).contentShape(Rectangle())
                                 }.buttonStyle(.plain).accessibilityIdentifier("velora-feature-" + mix.id)
-                                Sleeve(mix: mix).frame(height: w * 0.43).contentShape(Rectangle()).onTapGesture { open(mix) }
+                                Sleeve(mix: mix).frame(height: w * 0.375).contentShape(Rectangle()).onTapGesture { open(mix) }
                                     .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
 
                                     .overlay(alignment: .bottom) {
@@ -237,6 +236,12 @@ struct VeloraHome: View {
                                 .background(Color(white: 0.975), in: .rect(cornerRadius: 30))
                                 .shadow(color: .black.opacity(0.08), radius: 10, y: 7)
                         }
+                        heading("More to explore")
+                        rail(Array(items.reversed()), width: w * 0.45) { mix in
+                            Sleeve(mix: mix).frame(height: w * 0.55)
+                                .overlay(alignment: .topLeading) { Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption2).padding(7).background(.thinMaterial, in: Capsule()).padding(10) }
+                                .clipShape(.rect(cornerRadius: 20))
+                        }
                         if !library.data.history.isEmpty {
                             heading("Recently played")
                             let recent = library.data.history.reversed().compactMap { library.data.tracks[$0.trackID] }
@@ -254,12 +259,6 @@ struct VeloraHome: View {
                                     }
                                 }.padding(.horizontal, 16)
                             }.scrollIndicators(.hidden)
-                        }
-                        heading("More to explore")
-                        rail(Array(items.reversed()), width: w * 0.45) { mix in
-                            Sleeve(mix: mix).frame(height: w * 0.55)
-                                .overlay(alignment: .topLeading) { Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption2).padding(7).background(.thinMaterial, in: Capsule()).padding(10) }
-                                .clipShape(.rect(cornerRadius: 20))
                         }
                     }
                     RecordingBottomSpacer()
@@ -290,7 +289,7 @@ struct VeloraHome: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.title2.weight(.bold)).tracking(-0.6).foregroundStyle(ink).padding(.leading, 16).padding(.top, 21).padding(.bottom, 12)
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(ink).padding(.leading, 16).padding(.top, 22).padding(.bottom, 13)
     }
     private func rail<Card: View>(_ items: [VeloraMix], width: CGFloat, interactive: Bool = false, @ViewBuilder card: @escaping (VeloraMix) -> Card) -> some View {
         ScrollView(.horizontal) {
@@ -305,7 +304,20 @@ struct VeloraHome: View {
                     }
                 }
             }.scrollTargetLayout()
-        }.contentMargins(.horizontal, 16).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
+        }.contentMargins(.horizontal, 16).scrollTargetBehavior(CardProximitySnap(stride: width + 9)).scrollIndicators(.hidden).scrollClipDisabled()
+    }
+}
+
+private struct CardProximitySnap: ScrollTargetBehavior {
+    let stride: CGFloat
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard context.axes.contains(.horizontal), stride > 0 else { return }
+        let x = target.rect.minX
+        let nearest = (x / stride).rounded() * stride
+        let limit = max(0, context.contentSize.width - context.containerSize.width)
+        if abs(nearest - x) <= 24 {
+            target.rect.origin.x = min(limit, max(0, nearest))
+        }
     }
 }
 
@@ -316,7 +328,18 @@ struct VeloraDeck: View {
     @State private var index = 0
     @State private var error: String?
     @State private var loading = false
-    @GestureState private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cursor: Double = 0
+    @State private var goal: Double = 0
+    @State private var velocity: Double = 0
+    @State private var settleTask: Task<Void, Never>?
+    @State private var dragOrigin: Double = 0
+    @State private var previousX: Double = 0
+    @State private var previousTime: Date?
+    @State private var dragAxis: DragAxis?
+    @GestureState private var gestureActive = false
+
+    private enum DragAxis { case horizontal, vertical }
     let back: () -> Void
     var mix: VeloraMix? { feed.selection ?? feed.picks.first }
     var chosen: Track? { songs.indices.contains(index) ? songs[index] : nil }
@@ -333,7 +356,7 @@ struct VeloraDeck: View {
                 }
                 if loading || (mix == nil && feed.busy) { ProgressView().padding(60) }
                 else if let chosen {
-                    fan.padding(.top, 20)
+                    fan.padding(.top, 8)
                     Text(chosen.title).font(.title2.bold()).lineLimit(2).padding(.horizontal).padding(.top, 8)
                     Text(chosen.artist).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 5)
                     Text("\(songs.count) tracks").font(.footnote).foregroundStyle(.secondary)
@@ -350,7 +373,7 @@ struct VeloraDeck: View {
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: 8) {
                             ForEach(songs.indices, id: \.self) { i in
-                                Button { index = i; player.start(songs[i], in: songs) } label: {
+                                Button { settle(at: nearestSlot(for: i), playIfActive: false); player.start(songs[i], in: songs) } label: {
                                     VeloraCover(song: songs[i], cover: songs[i].artwork, title: songs[i].title)
                                         .frame(width: 149, height: 225)
                                         .overlay(alignment: .bottomLeading) {
@@ -378,41 +401,206 @@ struct VeloraDeck: View {
         }
         .task(id: mix?.id) { await resolve() }
         .onChange(of: player.track?.id) { _, id in
-            if let i = songs.firstIndex(where: { $0.id == id }) { withAnimation { index = i } }
+            if let i = songs.firstIndex(where: { $0.id == id }), i != wrapped(Int(goal.rounded())) {
+                settle(at: nearestSlot(for: i), playIfActive: false)
+            }
+        }
+        .onChange(of: gestureActive) { _, active in
+            if !active {
+                // Give the normal onEnded closure a chance to supply release velocity.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(32))
+                    guard !gestureActive, let dragAxis else { return }
+                    self.dragAxis = nil
+                    previousTime = nil
+                    if dragAxis == .horizontal { settle(at: cursor.rounded(), playIfActive: true) }
+                }
+            }
+        }
+        .onDisappear { settleTask?.cancel(); resetPosition(to: index) }
+    }
+
+    // The same interpolation, velocity filter and critical damping used by
+    // Untag (ios/Web/Studio/studio.js, carousel). Artwork and playback stay native.
+    private var fan: some View {
+        GeometryReader { proxy in
+            let fit = max(0.01, min(1, Double(proxy.size.width) / 350))
+            let center = Int(cursor.rounded())
+            let base = Int(floor(cursor))
+            let fraction = cursor - floor(cursor)
+            let blend = min(1, max(0, (fraction - 0.34) / 0.32))
+            let slots = Array((center - 3)...(center + 3))
+                .sorted { abs(Double($0) - cursor) < abs(Double($1) - cursor) }
+                .prefix(min(7, songs.count))
+            ZStack {
+                ForEach(Array(slots), id: \.self) { slot in
+                    let delta = Double(slot) - cursor
+                    fanCard(slot: slot, fit: fit)
+                        .opacity(min(1, max(0, 3 - abs(delta))))
+                        .zIndex(slot == (fraction >= 0.66 ? base + 1 : base) ? 40 : (30 - 8 * abs(delta)).rounded())
+                        .contentShape(Rectangle())
+                        .allowsHitTesting(abs(delta) <= 2.5)
+                        .onTapGesture {
+                            guard dragAxis == nil else { return }
+                            if abs(Double(slot) - cursor) > 0.15 {
+                                settle(at: Double(slot), playIfActive: true)
+                            } else if let chosen {
+                                if player.track?.id == chosen.id { player.toggle() }
+                                else { player.start(chosen, in: songs) }
+                            }
+                        }
+                }
+                if songs.count > 1 && blend > 0 && blend < 1 {
+                    fanCard(slot: base + 1, fit: fit)
+                        .opacity(blend)
+                        .allowsHitTesting(false)
+                        .zIndex(50)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .frame(height: 242)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 5)
+                .updating($gestureActive) { _, active, _ in active = true }
+                .onChanged(updateDrag)
+                .onEnded(finishDrag)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(chosen?.title ?? "")
+        .accessibilityValue("\(index + 1) of \(songs.count)")
+        .accessibilityIdentifier("velora-fan")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
         }
     }
 
-    private var fan: some View {
-        GeometryReader { proxy in
-            let size = proxy.size.width * 0.46
-            ZStack {
-                ForEach([-3,3,-2,2,-1,1,0], id: \.self) { offset in
-                    if abs(offset) <= songs.count / 2 && !(songs.count == abs(offset) * 2 && offset < 0) {
-                        let song = songs[(index + offset + songs.count) % songs.count]
-                        let delta = CGFloat(offset) + max(-1, min(1, drag / 95))
-                        VeloraCover(song: song, cover: song.artwork, title: song.title)
-                            .frame(width: size, height: size).clipShape(.rect(cornerRadius: 27))
-                            .shadow(color: .black.opacity(0.38), radius: 11, y: 9)
-                            .scaleEffect(1 - abs(delta) * 0.115)
-                            .rotationEffect(.degrees(Double(delta) * 4.5))
-                            .offset(x: delta * size * 0.23, y: abs(delta) * 21)
-                    }
-                }
-            }.frame(width: proxy.size.width, height: size)
-        }.aspectRatio(1.72, contentMode: .fit).contentShape(Rectangle())
-            .gesture(DragGesture().updating($drag) { value, state, _ in state = value.translation.width }
-                .onEnded { value in
-                    if abs(value.predictedEndTranslation.width) > 50 { step(value.translation.width > 0 ? -1 : 1) }
-                }).accessibilityElement(children: .ignore).accessibilityLabel(chosen?.title ?? "")
-                .accessibilityIdentifier("velora-fan")
+    private func fanCard(slot: Int, fit: Double) -> some View {
+        let track = songs[wrapped(slot)]
+        let delta = Double(slot) - cursor
+        let distance = min(3, abs(delta))
+        let lower = min(2, Int(floor(distance)))
+        let fraction = distance - Double(lower)
+        let sizes: [Double] = [184, 151, 124, 106]
+        let size = (sizes[lower] * (1 - fraction) + sizes[lower + 1] * fraction) * fit
+        return VeloraCover(song: track, cover: track.artwork, title: track.title)
+            .frame(width: 192 * fit, height: 192 * fit)
+            .clipShape(.rect(cornerRadius: 27))
+            .shadow(color: .black.opacity(0.32), radius: 11, y: 10)
+            .shadow(color: .black.opacity(0.12), radius: 5, y: 3)
+            .scaleEffect(size / (192 * fit))
+            .rotationEffect(.degrees(8 * delta - 2.5 * max(0, 1 - distance)))
+            .offset(x: 56 * delta * fit, y: (24 * distance - 10) * fit)
     }
-    private func step(_ amount: Int) {
+
+    private func wrapped(_ slot: Int) -> Int {
+        guard !songs.isEmpty else { return 0 }
+        return (slot % songs.count + songs.count) % songs.count
+    }
+
+    private func nearestSlot(for index: Int) -> Double {
+        guard !songs.isEmpty else { return 0 }
+        let count = Double(songs.count)
+        return Double(index) + ((cursor - Double(index)) / count).rounded() * count
+    }
+
+    private func resetPosition(to index: Int) {
+        settleTask?.cancel()
+        self.index = index
+        cursor = Double(index)
+        goal = cursor
+        velocity = 0
+        dragAxis = nil
+        previousTime = nil
+    }
+
+    private func paint(_ position: Double) {
+        cursor = position
+        index = wrapped(Int(position.rounded()))
+    }
+
+    private func updateDrag(_ value: DragGesture.Value) {
+        guard songs.count > 1 else { return }
+        let dx = -Double(value.translation.width)
+        let dy = Double(value.translation.height)
+        if dragAxis == nil {
+            dragAxis = abs(dx) > abs(dy) ? .horizontal : .vertical
+            guard dragAxis == .horizontal else { return }
+            settleTask?.cancel()
+            dragOrigin = cursor
+            velocity = 0
+            previousX = 0
+            previousTime = value.time
+        }
+        guard dragAxis == .horizontal else { return }
+        let elapsed = max(0.008, value.time.timeIntervalSince(previousTime ?? value.time))
+        velocity = 0.65 * velocity + 0.35 * (dx - previousX) / (elapsed * 140)
+        previousX = dx
+        previousTime = value.time
+        if !reduceMotion { paint(dragOrigin + dx / 140) }
+    }
+
+    private func finishDrag(_ value: DragGesture.Value) {
+        defer { dragAxis = nil; previousTime = nil }
+        guard dragAxis == .horizontal else { return }
+        let elapsed = value.time.timeIntervalSince(previousTime ?? value.time)
+        let speed = elapsed > 0.085 ? 0 : max(-6, min(6, velocity))
+        let position = dragOrigin - Double(value.translation.width) / 140
+        if !reduceMotion { paint(position) }
+        settle(at: (position + speed * 0.105).rounded(), speed: speed, playIfActive: true)
+    }
+
+    private func settle(at destination: Double, speed: Double = 0, playIfActive: Bool) {
         guard !songs.isEmpty else { return }
-        withAnimation(.spring(duration: 0.32)) { index = (index + amount + songs.count) % songs.count }
-        if player.playing && songs.contains(where: { $0.id == player.track?.id }) { player.start(songs[index], in: songs) }
+        settleTask?.cancel()
+        goal = destination
+        velocity = speed
+        if reduceMotion {
+            paint(destination)
+            finishSettling(playIfActive: playIfActive)
+            return
+        }
+        settleTask = Task { @MainActor in
+            var previous = ProcessInfo.processInfo.systemUptime
+            while !Task.isCancelled {
+                let now = ProcessInfo.processInfo.systemUptime
+                let dt = min(0.04, now - previous)
+                previous = now
+                let v = velocity + 20 * (cursor - destination)
+                let fall = exp(-20 * dt)
+                paint(destination + (cursor - destination + v * dt) * fall)
+                velocity = (velocity - 20 * v * dt) * fall
+                if abs(destination - cursor) < 0.001 && abs(velocity) < 0.03 {
+                    paint(destination)
+                    velocity = 0
+                    finishSettling(playIfActive: playIfActive)
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(16)) }
+                catch { return }
+            }
+        }
     }
+
+    private func finishSettling(playIfActive: Bool) {
+        if playIfActive, player.playing, songs.contains(where: { $0.id == player.track?.id }),
+           let chosen, chosen.id != player.track?.id {
+            player.start(chosen, in: songs)
+        }
+    }
+
+    private func step(_ amount: Int) {
+        guard songs.count > 1 else { return }
+        settle(at: goal + Double(amount), playIfActive: true)
+    }
+
     private func resolve() async {
-        songs = []; index = 0; error = nil; loading = true
+        resetPosition(to: 0); songs = []; error = nil; loading = true
         defer { if !Task.isCancelled { loading = false } }
         guard let mix else { return }
         do {
@@ -420,7 +608,7 @@ struct VeloraDeck: View {
             guard !Task.isCancelled else { return }
             songs = tracks
             if let current = player.track, let active = songs.firstIndex(where: { $0.id == current.id }) {
-                index = active
+                resetPosition(to: active)
             }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
