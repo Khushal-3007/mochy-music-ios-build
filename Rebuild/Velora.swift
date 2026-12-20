@@ -126,6 +126,10 @@ struct VeloraHome: View {
         let local = library.data.playlists.map { list in
             VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { library.data.tracks[$0] })
         }
+        let saved = library.data.saved.compactMap { library.data.tracks[$0] }
+        if feed.picks.isEmpty && !saved.isEmpty {
+            return [VeloraMix(id: "saved", title: "Saved songs", tracks: saved)] + local
+        }
         return feed.picks + local
     }
     var body: some View {
@@ -155,7 +159,7 @@ struct VeloraHome: View {
                                     .overlay(alignment: .topLeading) { Text(mix.title).font(.footnote.bold()).foregroundStyle(.white).padding(14) }
                                     .overlay(alignment: .bottom) {
                                         HStack {
-                                            Text(mix.remote?.detail ?? mix.tracks.prefix(3).map(\.artist).joined(separator: " · "))
+                                            Text(mix.remote?.detail.nonEmpty ?? mix.tracks.prefix(3).compactMap { $0.artist.nonEmpty }.joined(separator: " · ").nonEmpty ?? "\(mix.tracks.count) tracks")
                                                 .font(.caption).lineLimit(2).foregroundStyle(.white)
                                             Spacer()
                                             Image(systemName: "play.fill").foregroundStyle(.purple).frame(width: 36, height: 36).background(.thinMaterial, in: Circle())
@@ -176,7 +180,7 @@ struct VeloraHome: View {
                                 }.padding(.top, 12)
                                 Text("PUBLIC PLAYLIST").font(.caption2).foregroundStyle(.secondary)
                                 Text(mix.title).font(.headline)
-                                Text(mix.remote?.detail ?? mix.tracks.first?.artist ?? "").font(.system(size: 10)).foregroundStyle(.secondary)
+                                Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) tracks").font(.system(size: 10)).foregroundStyle(.secondary)
                             }.lineLimit(1).padding(.horizontal, 8).padding(.bottom, 14).frame(maxWidth: .infinity)
                                 .background(Color(white: 0.975), in: .rect(cornerRadius: 30))
                                 .shadow(color: .black.opacity(0.08), radius: 10, y: 7)
@@ -233,7 +237,7 @@ struct VeloraDeck: View {
                     if let song = songs.randomElement() { player.start(song, in: songs.shuffled()) }
                 }
                 Link(destination: URL(string: "https://open.spotify.com")!) {
-                    Label { Text("Open Spotify") } icon: { Image("ProviderSpotify").renderingMode(.template).resizable().frame(width: 16, height: 16) }
+                    Label { Text("Open Spotify") } icon: { Image("ProviderSpotify").resizable().scaledToFill().frame(width: 16, height: 16).clipShape(Circle()).grayscale(1) }
                         .font(.caption).foregroundStyle(.secondary).padding(10)
                         .background(Color(white: 0.97), in: Capsule()).shadow(color: .black.opacity(0.13), radius: 6, y: 5)
                 }.padding(.top, 6)

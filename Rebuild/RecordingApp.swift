@@ -206,6 +206,16 @@ struct RecordingShell: View {
             }
 
             HStack(spacing: 0) {
+                if tab == .library {
+                    Button { select(.home) } label: {
+                        Image(systemName: "square.3.layers.3d").font(.title2).foregroundStyle(Color.indigo)
+                            .frame(width: 54, height: 52).background(.thinMaterial, in: Circle())
+                    }.accessibilityLabel("Return to Home")
+                    Button { adding = true } label: {
+                        Image(systemName: "music.note").frame(width: 54, height: 52)
+                    }.accessibilityLabel("Add music")
+                    dock(.deck, "opticaldisc")
+                } else {
                 dock(.home, "house")
                 dock(.deck, "music.note.list")
                 Button { adding = true } label: {
@@ -216,7 +226,9 @@ struct RecordingShell: View {
                 }.accessibilityLabel("Add music")
                 dock(.library, tab == .library ? "square.3.layers.3d" : "diamond")
                 dock(.search, "magnifyingglass")
+                }
             }
+            .frame(maxWidth: tab == .library ? 168 : .infinity)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))

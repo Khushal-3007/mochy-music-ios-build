@@ -3,6 +3,16 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testVeloraLiveCatalog() {
+        let app = XCUIApplication()
+        app.launch()
+        let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-mix-", "velora-mix-saved")).firstMatch
+        let ready = live.waitForExistence(timeout: 40)
+        capture("Velora catalog response", app)
+        XCTAssertTrue(ready, "No online mix returned")
+    }
+
+    @MainActor
     func testVeloraFlow() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
@@ -22,6 +32,9 @@ final class MochyUITests: XCTestCase {
         let search = app.textFields["velora-grid-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 8))
         capture("Velora albums", app)
+        app.buttons["Return to Home"].tap()
+        XCTAssertTrue(mix.waitForExistence(timeout: 8))
+        app.buttons["rebuild-tab-library"].tap()
         app.buttons["Playlists"].firstMatch.tap()
         app.buttons["Change grid size"].tap()
         search.tap()
