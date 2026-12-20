@@ -215,33 +215,43 @@ struct RecordingShell: View {
                 })
             }
 
-            HStack(spacing: 4) {
-                dock(.home, "house")
-                dock(.deck, "music.note.list")
-                Button {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    adding = true
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 45, height: 45)
-                        .background(Color.indigo, in: Circle())
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Add music")
-                dock(.library, "square.stack")
-                dock(.search, "magnifyingglass")
-            }
-            .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))
-            .shadow(color: .black.opacity(0.14), radius: 13, y: 6)
-            .environment(\.colorScheme, .light)
-            .padding(.horizontal, 8)
+            glassNavigation
+                .padding(.horizontal, 8)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 21)
         .padding(.bottom, 6)
+    }
+
+    private var navigationItems: some View {
+        HStack(spacing: 4) {
+            dock(.home, "house")
+            dock(.deck, "music.note.list")
+            dock(.library, "square.stack")
+            dock(.search, "magnifyingglass")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+    }
+
+    @ViewBuilder private var glassNavigation: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            navigationItems
+                .glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            legacyGlassNavigation
+        }
+        #else
+        legacyGlassNavigation
+        #endif
+    }
+
+    private var legacyGlassNavigation: some View {
+        navigationItems
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.4), lineWidth: 0.8).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.14), radius: 13, y: 6)
     }
 
     private func dock(_ item: RecordingTab, _ symbol: String) -> some View {
@@ -275,7 +285,7 @@ struct RecordingShell: View {
         case .deck: VeloraDeck(back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
-        case .library: VeloraGrid(open: showMix)
+        case .library: VeloraGrid(open: showMix, manage: { adding = true })
         case .profile: RecordingProfile()
         }
     }

@@ -9,6 +9,10 @@ on:
         type: choice
         options: [macos-15-intel, macos-15, macos-26]
         default: macos-15
+      build_only:
+        description: Build and package without launching the simulator
+        type: boolean
+        default: false
       record_interactions:
         description: Retain a video of the simulator interaction suite
         type: boolean
@@ -57,7 +61,7 @@ jobs:
             build/MochyMusic.ipa.sha256
             build/MochyMusic-iOS-source.zip
       - name: Probe the live catalog and streaming audio
-        if: always() && inputs.test_filter == ''
+        if: always() && !inputs.build_only && inputs.test_filter == ''
         continue-on-error: true
         timeout-minutes: 2
         run: |
@@ -65,6 +69,7 @@ jobs:
             Checks/LiveCatalog.swift -o build/live-catalog
           build/live-catalog
       - name: Verify launch and library persistence in the iPhone simulator
+        if: ${{ !inputs.build_only }}
         timeout-minutes: 18
         env:
           RECORD_INTERACTIONS: ${{ inputs.record_interactions || false }}
@@ -105,7 +110,7 @@ jobs:
             -derivedDataPath build/SimulatorData -parallel-testing-enabled NO \
             -resultBundlePath build/SimulatorTests.xcresult "${FILTER_ARGS[@]}" -quiet test
       - name: Export the iPhone screenshots
-        if: always()
+        if: always() && !inputs.build_only
         continue-on-error: true
         run: |
           if test -d build/SimulatorTests.xcresult; then
@@ -113,7 +118,7 @@ jobs:
             xcrun xcresulttool export attachments --path build/SimulatorTests.xcresult --output-path build/screenshots
           fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.build_only
         with:
           name: Mochy-iOS-Screenshots
           path: |
@@ -122,7 +127,7 @@ jobs:
             build/screenshots/manifest.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.test_filter == ''
+        if: always() && !inputs.build_only && inputs.test_filter == ''
         with:
           name: Mochy-iOS-Simulator-Tests
           path: |
@@ -130,7 +135,7 @@ jobs:
             build/screenshots
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && inputs.record_interactions }}
+        if: ${{ always() && !inputs.build_only && inputs.record_interactions }}
         with:
           name: Mochy-iOS-Interaction-Recording
           path: |

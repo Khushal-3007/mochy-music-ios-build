@@ -85,7 +85,7 @@ final class MochyUITests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         app.keyboards.buttons["Done"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
-        let add = app.buttons["Add music"]
+        let add = app.buttons["Manage library"]
         XCTAssertTrue(add.waitForExistence(timeout: 8))
         add.tap()
         let done = app.buttons["Done"]

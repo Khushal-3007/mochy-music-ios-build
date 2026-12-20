@@ -633,6 +633,7 @@ struct VeloraGrid: View {
     @State private var columns = 3
     @State private var reverse = false
     let open: (VeloraMix) -> Void
+    let manage: () -> Void
 
     private var data: [VeloraMix] {
         let saved = library.data
@@ -666,7 +667,8 @@ struct VeloraGrid: View {
                 Spacer()
                 Button { columns = columns == 3 ? 2 : 3 } label: { Image(systemName: "square.grid.2x2").frame(width: 46, height: 46).background(Color(white: 0.97), in: Circle()) }.accessibilityLabel("Change grid size")
             }.foregroundStyle(ink).padding(.top, 8)
-            HStack {
+            HStack(spacing: 10) {
+                HStack {
                 Image(systemName: "magnifyingglass")
                 TextField("Find albums or playlists", text: $query).accessibilityIdentifier("velora-grid-search")
                     .focused($searching).submitLabel(.done).onSubmit { searching = false }
@@ -675,12 +677,21 @@ struct VeloraGrid: View {
                         .accessibilityLabel("Clear collection search")
                 }
             }.padding(.horizontal, 16).frame(height: 46).background(.white, in: Capsule()).shadow(color: .black.opacity(0.08), radius: 6, y: 3)
+                Button {
+                    searching = false
+                    manage()
+                } label: {
+                    Text("Manage").font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                        .padding(.horizontal, 10).frame(height: 46)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Manage library")
+            }
             ScrollView {
                 let items = data
                 if items.isEmpty && loadingAlbums && !playlists {
                     ProgressView().padding(40)
                 } else if items.isEmpty {
-                    ContentUnavailableView("No matches", systemImage: "square.stack", description: Text(query.isEmpty ? "Add music to your library with the plus button." : query))
+                    ContentUnavailableView("No matches", systemImage: "square.stack", description: Text(query.isEmpty ? "Add music to your library using Manage." : query))
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
                     ForEach(items) { mix in
