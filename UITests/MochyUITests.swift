@@ -3,6 +3,48 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXSearchRecoveryAndFilters() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_SEARCH_TEST"] = "1"
+        app.launch()
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("Fixture music unavailable"); return }
+        let tab = app.descendants(matching: .any)["rebuild-tab-search"].firstMatch
+        if tab.exists { tab.tap() } else { app.tabBars.buttons["Search"].tap() }
+        let field = app.textFields["rebuild-search"]
+        guard field.waitForExistence(timeout: 10) else { XCTFail("Search unavailable"); return }
+        let categories = app.buttons["Retry categories"]
+        XCTAssertTrue(categories.waitForExistence(timeout: 8))
+        capture("Search categories recoverable failure", app)
+        categories.tap()
+        XCTAssertTrue(app.buttons["Fixture category"].waitForExistence(timeout: 8) || app.staticTexts["Fixture category"].exists)
+        func submit(_ value: String) {
+            let clear = app.buttons["Clear search"]
+            if clear.exists { clear.tap() }
+            field.tap()
+            field.typeText(value + "\n")
+        }
+        submit("alpha")
+        submit("beta")
+        XCTAssertTrue(app.staticTexts["Home audio 2"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Home audio 1"].exists)
+        capture("Search recent request result", app)
+        let albums = app.buttons["musicx-filter-Albums"]
+        albums.tap()
+        XCTAssertTrue(app.staticTexts["Fixture album"].waitForExistence(timeout: 10))
+        XCTAssertTrue(albums.isSelected)
+        capture("Search Albums filter", app)
+        submit("retry")
+        let retry = app.buttons["Retry search"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 10))
+        capture("Search failure", app)
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Home audio 3"].waitForExistence(timeout: 10))
+        capture("Search retry recovered", app)
+    }
+
+    @MainActor
     func testMusicXWholeAppSmoke() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"

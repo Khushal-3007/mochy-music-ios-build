@@ -6,106 +6,45 @@ struct RecordingSearch: View {
     @State private var query = ""
     @State private var submitted = ""
     @State private var filter = CatalogFilter.all
+    @State private var revision = 0
     @State private var suggestions: [String] = []
+    @State private var recommended: [CatalogEntry] = []
+    @State private var suggestedTerm = ""
     @State private var results: [CatalogEntry] = []
     @State private var moods: [CatalogMood] = []
+    @State private var moodsRevision = 0
+    @State private var moodsBusy = true
+    @State private var moodsFailed = false
     @State private var busy = false
     @State private var failed = false
     @FocusState private var focused: Bool
+    #if DEBUG
+    @State private var fixtureRetries = 0
+    @State private var fixtureMoodAttempts = 0
+    #endif
     var openProfile: () -> Void
     var onEditingChanged: (Bool) -> Void = { _ in }
+
+    private struct Request: Equatable {
+        let term: String
+        let filter: CatalogFilter
+        let revision: Int
+    }
+
+    private var draft: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var request: Request { Request(term: submitted, filter: filter, revision: revision) }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 15) {
                 RecordingHeader(title: "Search", openProfile: openProfile)
-                HStack(spacing: 9) {
-                    if focused {
-                        Button { focused = false } label: { Image(systemName: "chevron.left") }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Close search keyboard")
-                    } else {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    TextField("search for tracks, albums, lyrics…", text: $query)
-                        .accessibilityIdentifier("rebuild-search")
-                        .focused($focused).submitLabel(.search).onSubmit { submit(query) }
-                    if !query.isEmpty {
-                        Button { query = ""; submitted = ""; results = [] } label: {
-                            Image(systemName: "xmark.circle.fill")
-                        }.accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 13).frame(height: 44).recordingPanel(radius: 22)
-                if focused && !suggestions.isEmpty {
-                    ForEach(suggestions, id: \.self) { title in
-                        Button { submit(title) } label: {
-                            Label(title, systemImage: "magnifyingglass").frame(maxWidth: .infinity, alignment: .leading)
-                        }.buttonStyle(.plain)
-                    }
-                }
-                if submitted.isEmpty {
-                    if let history = library.data.recentSearches, !history.isEmpty {
-                        Text("Search history").font(.system(size: 18, weight: .bold))
-                        ForEach(history.prefix(6), id: \.self) { term in
-                            HStack(spacing: 12) {
-                                Button { submit(term) } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "clock.arrow.circlepath")
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(.secondary)
-                                        Text(term)
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(.primary)
-                                        Spacer()
-                                    }
-                                    .contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                                Button {
-                                    library.change { $0.recentSearches?.removeAll { $0 == term } }
-                                } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 28, height: 28)
-                                }.buttonStyle(.plain)
-                                Button {
-                                    query = term
-                                    focused = true
-                                } label: {
-                                    Image(systemName: "arrow.up.left")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 28, height: 28)
-                                }.buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    ForEach(moodGroups, id: \.self) { group in
-                        Text(group).font(.system(size: 19, weight: .bold)).tracking(-0.5)
-                        Divider().overlay(.white.opacity(0.06))
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
-                            ForEach(moods.filter { $0.group == group }) { mood in
-                                NavigationLink { RecordingCollection(collection: mood.collection) } label: { moodCell(mood) }
-                                    .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                searchField
+                if draft.isEmpty {
+                    browse
+                } else if draft != submitted {
+                    draftResults
                 } else {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 7) {
-                            ForEach(CatalogFilter.allCases) { item in
-                                Button(item.rawValue) { filter = item }
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .padding(.horizontal, 13).frame(height: 33)
-                                    .background(Color.indigo.opacity(item == filter ? 0.19 : 0.07), in: Capsule())
-                                    .buttonStyle(.plain)
-                            }
-                        }
-                    }.scrollIndicators(.hidden)
-                    if busy { ProgressView().padding(.vertical, 23) }
-                    else if results.isEmpty { Text(failed ? "Couldn’t load results" : "No results").foregroundStyle(.secondary) }
-                    ForEach(results) { entry in RecordingEntryRow(entry: entry) }
+                    submittedResults
                 }
                 RecordingBottomSpacer()
             }.padding(.horizontal, 23).padding(.top, 5)
@@ -113,39 +52,198 @@ struct RecordingSearch: View {
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("rebuild-search-screen")
         .onChange(of: focused) { _, editing in onEditingChanged(editing) }
-        .task { if moods.isEmpty { moods = (try? await Catalog.moods()) ?? [] } }
-        .task(id: query) {
-            suggestions = []
-            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard term.count > 1, term != submitted else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(300))
-                let incoming = try await Catalog.suggestions(for: term)
-                guard !Task.isCancelled else { return }
-                var seen = Set<String>()
-                suggestions = Array(incoming.queries.filter { seen.insert($0).inserted }.prefix(6))
-            } catch { }
-        }
-        .task(id: submitted + ":" + filter.rawValue) {
-            guard !submitted.isEmpty else { return }
-            busy = true
-            failed = false
-            do {
-                let entries = try await Catalog.find(submitted, filter: filter)
-                guard !Task.isCancelled else { return }
-                results = entries
-            } catch {
-                guard !Task.isCancelled else { return }
-                failed = true
-                results = []
+        .task(id: moodsRevision) { await loadMoods() }
+        .task(id: draft) { await loadSuggestions(for: draft) }
+        .task(id: request) { await loadResults(for: request) }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            if focused {
+                Button { focused = false } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close search keyboard")
+            } else {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).padding(.leading, 12)
             }
-            busy = false
+            TextField("Search songs, artists, albums…", text: $query)
+                .accessibilityIdentifier("rebuild-search")
+                .focused($focused).submitLabel(.search).onSubmit { submit(query) }
+            if !query.isEmpty {
+                Button(action: clearSearch) {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.trailing, 4).frame(minHeight: 44).recordingPanel(radius: 22)
+    }
+
+    @ViewBuilder private var browse: some View {
+        if let history = library.data.recentSearches, !history.isEmpty {
+            Text("Search history").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(history.prefix(6), id: \.self) { term in
+                HStack(spacing: 4) {
+                    Button { submit(term) } label: {
+                        Label(term, systemImage: "clock.arrow.circlepath")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Button {
+                        library.change { $0.recentSearches?.removeAll { $0 == term } }
+                    } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Remove " + term + " from history")
+                    Button {
+                        query = term
+                        focused = true
+                    } label: {
+                        Image(systemName: "arrow.up.left").font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Fill search with " + term)
+                }
+            }
+        }
+        if moodsBusy && moods.isEmpty {
+            ProgressView("Loading categories").padding(.vertical, 20)
+        } else if moodsFailed && moods.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Couldn’t load categories").font(.headline)
+                Text("You can still search for music or browse your library.").font(.subheadline).foregroundStyle(.secondary)
+                Button("Retry categories") {
+                    moodsBusy = true
+                    moodsFailed = false
+                    moodsRevision += 1
+                }.buttonStyle(.bordered)
+            }.padding(.vertical, 12)
+        } else if moods.isEmpty {
+            Text("Explore music by entering a search above.").font(.subheadline).foregroundStyle(.secondary)
+        }
+        ForEach(moodGroups, id: \.self) { group in
+            Text(group).font(.headline).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+                ForEach(moods.filter { $0.group == group }) { mood in
+                    NavigationLink { RecordingCollection(collection: mood.collection) } label: {
+                        moodCell(mood)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mood.collection.title)
+                }
+            }
         }
     }
 
-    private var moodGroups: [String] {
-        var unique = Set<String>()
-        return moods.map(\.group).filter { unique.insert($0).inserted }
+    @ViewBuilder private var draftResults: some View {
+        Button { submit(query) } label: {
+            Label("Search for \(draft)", systemImage: "magnifyingglass")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        if suggestedTerm == draft {
+            ForEach(suggestions, id: \.self) { title in
+                Button { submit(title) } label: {
+                    Label(title, systemImage: "arrow.turn.down.right").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityIdentifier("musicx-suggestion-" + title)
+            }
+        }
+        let local = matchingLibrary(for: draft)
+        librarySection(local)
+        if suggestedTerm == draft {
+            let localIDs = Set(local.map(\.id))
+            let media = recommended.filter { !localIDs.contains($0.id) }
+            if !media.isEmpty {
+                Text("Suggested music").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(media) { entry in RecordingEntryRow(entry: entry) }
+            }
+        }
+    }
+
+    @ViewBuilder private var submittedResults: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 7) {
+                ForEach(CatalogFilter.allCases) { item in
+                    Button {
+                        guard filter != item else { return }
+                        filter = item
+                        beginRequest()
+                    } label: {
+                        Text(item.rawValue)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 13).frame(minHeight: 44)
+                            .background(Color.indigo.opacity(item == filter ? 0.19 : 0.07), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(item == filter ? .isSelected : [])
+                    .accessibilityIdentifier("musicx-filter-" + item.rawValue)
+                }
+            }
+        }.scrollIndicators(.hidden)
+        let local = (filter == .all || filter == .songs) ? matchingLibrary(for: submitted) : []
+        librarySection(local)
+        let localIDs = Set(local.map(\.id))
+        let online = results.filter { !localIDs.contains($0.id) }
+        if busy {
+            ProgressView("Searching…").padding(.vertical, 23)
+                .accessibilityIdentifier("musicx-search-loading")
+        } else if failed {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Couldn’t load results").font(.headline)
+                Text("Check your connection and try again.").font(.subheadline).foregroundStyle(.secondary)
+                Button("Retry search", action: beginRequest).buttonStyle(.bordered)
+            }.padding(.vertical, 12)
+        } else if online.isEmpty && local.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No results for \(submitted)").font(.headline)
+                Text("Try another title, artist, or album.").font(.subheadline).foregroundStyle(.secondary)
+            }.padding(.vertical, 16)
+        } else if !online.isEmpty {
+            Text("Catalog results").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(online) { entry in RecordingEntryRow(entry: entry) }
+        }
+    }
+
+    @ViewBuilder private func librarySection(_ tracks: [Track]) -> some View {
+        if !tracks.isEmpty {
+            Text("In your library").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(tracks) { track in RecordingTrackRow(track: track, context: tracks) }
+        }
+    }
+
+    private func matchingLibrary(for term: String) -> [Track] {
+        guard !term.isEmpty else { return [] }
+        let store = library.data
+        let ids = store.saved + store.liked + store.playlists.flatMap(\.tracks) + store.downloads.keys.sorted()
+        var seen = Set<String>()
+        return Array(ids.compactMap { id -> Track? in
+            guard seen.insert(id).inserted, let track = store.tracks[id],
+                  [track.title, track.artist, track.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(term)
+            else { return nil }
+            return track
+        }.prefix(12))
+    }
+
+    private func beginRequest() {
+        results = []
+        failed = false
+        busy = !submitted.isEmpty
+        revision += 1
+    }
+
+    private func clearSearch() {
+        query = ""
+        submitted = ""
+        suggestions = []
+        recommended = []
+        suggestedTerm = ""
+        filter = .all
+        beginRequest()
     }
 
     private func submit(_ value: String) {
@@ -155,10 +253,78 @@ struct RecordingSearch: View {
         submitted = term
         filter = .all
         focused = false
+        suggestions = []
+        recommended = []
+        suggestedTerm = ""
+        beginRequest()
         library.change {
             let previous = ($0.recentSearches ?? []).filter { $0.caseInsensitiveCompare(term) != .orderedSame }
             $0.recentSearches = [term] + Array(previous.prefix(19))
         }
+    }
+
+    private func loadSuggestions(for term: String) async {
+        guard !Task.isCancelled, draft == term else { return }
+        suggestions = []
+        recommended = []
+        suggestedTerm = ""
+        guard term.count > 1, term != submitted else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let incoming = try await searchSuggestions(term)
+            guard !Task.isCancelled, draft == term, term != submitted else { return }
+            var seen = Set<String>()
+            suggestions = Array(incoming.queries.filter { seen.insert($0).inserted }.prefix(6))
+            seen.removeAll()
+            recommended = Array(incoming.recommendations.filter { seen.insert($0.id).inserted }.prefix(5))
+            suggestedTerm = term
+        } catch { }
+    }
+
+    private func loadResults(for active: Request) async {
+        guard !active.term.isEmpty else { return }
+        do {
+            let entries = try await searchCatalog(active.term, filter: active.filter)
+            guard !Task.isCancelled, active == request else { return }
+            var seen = Set<String>()
+            results = entries.filter { seen.insert($0.id).inserted }
+        } catch {
+            guard !Task.isCancelled, active == request else { return }
+            failed = true
+            results = []
+        }
+        busy = false
+    }
+
+    private func loadMoods() async {
+        moodsBusy = true
+        moodsFailed = false
+        do {
+            #if DEBUG
+            if searchFixture {
+                fixtureMoodAttempts += 1
+                try await Task.sleep(for: .milliseconds(180))
+                if fixtureMoodAttempts == 1 { throw MusicError.noStream }
+                let collection = CatalogCollection(id: "musicx-fixture-mood", title: "Fixture category",
+                                                   detail: "Test music", filter: .playlists, artwork: nil)
+                moods = [CatalogMood(collection: collection, color: 0x5145A6, group: "Browse")]
+                moodsBusy = false
+                return
+            }
+            #endif
+            let incoming = try await Catalog.moods()
+            guard !Task.isCancelled else { return }
+            moods = incoming
+        } catch {
+            guard !Task.isCancelled else { return }
+            moodsFailed = true
+        }
+        moodsBusy = false
+    }
+
+    private var moodGroups: [String] {
+        var unique = Set<String>()
+        return moods.map(\.group).filter { unique.insert($0).inserted }
     }
 
     private func moodCell(_ mood: CatalogMood) -> some View {
@@ -166,17 +332,67 @@ struct RecordingSearch: View {
                           green: Double((mood.color >> 8) & 255) / 255,
                           blue: Double(mood.color & 255) / 255)
         return ZStack(alignment: .leading) {
-            LinearGradient(colors: [color.opacity(0.41), color.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [color.opacity(0.28), color.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .background(Color(white: 0.14))
-            ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.1)).frame(width: 41, height: 41)
-                    .rotationEffect(.degrees(-23)).offset(x: -13, y: 1)
-                RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.105)).frame(width: 47, height: 44)
-                    .rotationEffect(.degrees(-7)).offset(x: 10, y: 12)
-            }.frame(width: 65).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 13)
-            Text(mood.collection.title).font(.system(size: 14, weight: .semibold))
-                .lineLimit(2).padding(.leading, 12).padding(.trailing, 44)
-        }.frame(height: 65).clipShape(.rect(cornerRadius: 12))
+            HStack(spacing: 8) {
+                Text(mood.collection.title).font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                if let artwork = mood.collection.artwork {
+                    RecordingArt(url: artwork, pixels: 150)
+                        .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 8))
+                } else {
+                    Image(systemName: "music.note.list")
+                        .font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 32, height: 42)
+                        .accessibilityHidden(true)
+                }
+            }.padding(12)
+        }.frame(minHeight: 65).clipShape(.rect(cornerRadius: 12))
+    }
+
+    #if DEBUG
+    private var searchFixture: Bool {
+        ProcessInfo.processInfo.environment["MUSICX_SEARCH_TEST"] == "1"
+    }
+    private func fixtureTrack(_ number: Int) -> Track? {
+        library.data.tracks.values.first { $0.title == "Home audio \(number)" }
+    }
+    #endif
+
+    private func searchSuggestions(_ term: String) async throws -> Catalog.SearchSuggestions {
+        #if DEBUG
+        if searchFixture {
+            try? await Task.sleep(for: .milliseconds(term.lowercased() == "alpha" ? 800 : 50))
+            let track = fixtureTrack(term.lowercased() == "alpha" ? 1 : 2)
+            return Catalog.SearchSuggestions(queries: [term + " suggestion"], recommendations: track.map { [.track($0)] } ?? [])
+        }
+        #endif
+        return try await Catalog.suggestions(for: term)
+    }
+
+    private func searchCatalog(_ term: String, filter: CatalogFilter) async throws -> [CatalogEntry] {
+        #if DEBUG
+        if searchFixture {
+            let normalized = term.lowercased()
+            try? await Task.sleep(for: .milliseconds(normalized == "alpha" ? 950 : 100))
+            if normalized == "retry" {
+                try Task.checkCancellation()
+                fixtureRetries += 1
+                if fixtureRetries == 1 { throw MusicError.noStream }
+            }
+            if filter == .albums {
+                let album = CatalogCollection(id: "musicx-fixture-album", title: "Fixture album",
+                                              detail: "Test artist", filter: .albums, artwork: nil)
+                return [.collection(album)]
+            }
+            guard filter == .all || filter == .songs else { return [] }
+            let number = normalized == "alpha" ? 1 : normalized == "retry" ? 3 : 2
+            return fixtureTrack(number).map { [.track($0)] } ?? []
+        }
+        #endif
+        return try await Catalog.find(term, filter: filter)
     }
 }
 
@@ -542,18 +758,29 @@ struct RecordingEntryRow: View {
     let entry: CatalogEntry
     var body: some View {
         if let track = entry.track { RecordingTrackRow(track: track) }
-        else {
+        else if case let .collection(collection) = entry {
             RecordingEntryAction(entry: entry) {
                 HStack(spacing: 10) {
                     RecordingArt(url: entry.artwork, pixels: 190)
                         .frame(width: 46, height: 46).clipShape(.rect(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(entry.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        Text(entry.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        Text([collectionType(collection.filter), entry.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                 }
             }
+        }
+    }
+
+    private func collectionType(_ filter: CatalogFilter) -> String {
+        switch filter {
+        case .albums: return "Album"
+        case .artists: return "Artist"
+        case .playlists: return "Playlist"
+        case .videos: return "Video"
+        default: return "Collection"
         }
     }
 }
@@ -573,26 +800,60 @@ struct RecordingEntries: View {
 
 struct RecordingCollection: View {
     let collection: CatalogCollection
+    @EnvironmentObject private var library: Library
     @State private var data: CatalogPage?
-    @State private var error: String?
+    @State private var failed = false
+    @State private var revision = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let data {
-                    if data.entries.isEmpty && data.sections.isEmpty { Text("Nothing to show here") }
-                    ForEach(data.entries) { RecordingEntryRow(entry: $0) }
-                    if data.entries.isEmpty {
-                        ForEach(data.sections) { RecordingRail(title: $0.title, entries: $0.entries) }
+                HStack(spacing: 14) {
+                    RecordingArt(url: collection.artwork, pixels: 240)
+                        .frame(width: 82, height: 82).clipShape(.rect(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(collection.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        Text(collection.detail).font(.subheadline).foregroundStyle(.secondary)
                     }
-                } else if let error { Text(error).foregroundStyle(.secondary) }
-                else { ProgressView() }
+                    Spacer()
+                }
+                if let data {
+                    if data.entries.isEmpty && data.sections.allSatisfy({ $0.entries.isEmpty }) {
+                        ContentUnavailableView("Nothing to show here", systemImage: "music.note.list")
+                    }
+                    ForEach(data.entries) { RecordingEntryRow(entry: $0) }
+                    ForEach(data.sections.filter { !$0.entries.isEmpty }) { section in
+                        RecordingRail(title: section.title, entries: section.entries)
+                    }
+                } else if failed {
+                    Text("Couldn’t load this collection").font(.headline)
+                    Button("Retry collection") { failed = false; revision += 1 }.buttonStyle(.bordered)
+                } else {
+                    ProgressView("Loading collection").padding(.vertical, 20)
+                }
                 RecordingBottomSpacer()
             }.padding(23)
-        }.navigationTitle(collection.title)
-        .task {
-            do { data = try await Catalog.browsePage(collection) }
-            catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+        .navigationTitle(collection.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task(id: revision) {
+            do {
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["MUSICX_SEARCH_TEST"] == "1",
+                   collection.id.hasPrefix("musicx-fixture-") {
+                    let tracks = library.data.tracks.values.filter { $0.title.hasPrefix("Home audio") }
+                        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                    data = CatalogPage(entries: tracks.map(CatalogEntry.track))
+                    return
+                }
+                #endif
+                let page = try await Catalog.browsePage(collection)
+                guard !Task.isCancelled else { return }
+                data = page
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
     }
 }
