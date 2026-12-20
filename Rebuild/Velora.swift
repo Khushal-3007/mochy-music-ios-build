@@ -337,6 +337,8 @@ struct VeloraGrid: View {
     @EnvironmentObject var feed: VeloraFeed
     @State private var playlists = false
     @State private var query = ""
+    @State private var albums: [VeloraMix] = []
+    @State private var loadingAlbums = true
     @State private var columns = 3
     @State private var reverse = false
     let open: (VeloraMix) -> Void
@@ -353,7 +355,9 @@ struct VeloraGrid: View {
             local = groups.keys.sorted().map { VeloraMix(id: "local-" + $0, title: $0, tracks: groups[$0] ?? []) }
         }
         let remote = feed.picks.filter { playlists ? $0.remote?.filter != .albums : $0.remote?.filter == .albums }
-        let result = (local + remote).filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        var seen = Set<String>()
+        let combined = local + remote + (playlists ? [] : albums)
+        let result = combined.filter { seen.insert($0.id).inserted }.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
         return reverse ? Array(result.reversed()) : result
     }
 
@@ -375,7 +379,9 @@ struct VeloraGrid: View {
             }.frame(width: 205, height: 40).background(.white, in: Capsule()).shadow(color: .black.opacity(0.08), radius: 6, y: 3)
             ScrollView {
                 let items = data
-                if items.isEmpty {
+                if items.isEmpty && loadingAlbums && !playlists {
+                    ProgressView().padding(40)
+                } else if items.isEmpty {
                     ContentUnavailableView("No matches", systemImage: "square.stack", description: Text(query.isEmpty ? "Add music to your library with the plus button." : query))
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
@@ -388,5 +394,28 @@ struct VeloraGrid: View {
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
         }.padding(.horizontal, 15)
+        .task {
+            defer { loadingAlbums = false }
+            guard albums.isEmpty else { return }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["VELORA_TEST"] == "1" { return }
+            #endif
+            let shelves = (try? await Catalog.discovery(explore: true)) ?? []
+            var entries = shelves.flatMap(\.entries)
+            var found = albumMixes(entries)
+            if found.count < 15 && !Task.isCancelled {
+                let more = (try? await Catalog.find("new music", filter: .albums)) ?? []
+                entries.append(contentsOf: more)
+                found = albumMixes(entries)
+            }
+            if !Task.isCancelled { albums = found }
+        }
+    }
+
+    private func albumMixes(_ entries: [CatalogEntry]) -> [VeloraMix] {
+        entries.compactMap { entry in
+            guard case let .collection(album) = entry, album.filter == .albums else { return nil }
+            return VeloraMix(id: album.id, title: album.title, tracks: [], cover: album.artwork, remote: album)
+        }
     }
 }

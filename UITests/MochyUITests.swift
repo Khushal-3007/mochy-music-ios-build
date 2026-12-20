@@ -19,8 +19,15 @@ final class MochyUITests: XCTestCase {
         capture("Velora live deck", app)
         XCTAssertTrue(opened, "No tracks in first online mix")
         app.buttons["rebuild-tab-library"].tap()
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid-")).firstMatch
+        let hasAlbum = tile.waitForExistence(timeout: 30)
         Thread.sleep(forTimeInterval: 7)
         capture("Velora live grid", app)
+        guard hasAlbum else { XCTFail("No live albums"); return }
+        tile.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 4)
+        capture("Velora album opened", app)
     }
 
     @MainActor
