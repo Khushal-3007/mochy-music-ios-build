@@ -3,6 +3,73 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXWholeAppSmoke() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        func tab(_ name: String) -> XCUIElement {
+            let id = "rebuild-tab-" + name.lowercased()
+            let identified = app.descendants(matching: .any).matching(identifier: id).firstMatch
+            if identified.exists { return identified }
+            return app.tabBars.buttons[name].firstMatch
+        }
+        let home = tab("Home")
+        XCTAssertTrue(home.waitForExistence(timeout: 20), "Native Home tab")
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("Home catalog fixture missing"); return }
+        capture("01 Home", app)
+        feature.tap()
+        let play = app.buttons["deck-play"]
+        guard play.waitForExistence(timeout: 10) else { XCTFail("Mix deck missing"); return }
+        capture("02 Mixes", app)
+        play.tap()
+        let open = app.buttons["Open player"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        capture("03 Mini player", app)
+        open.tap()
+        let transport = app.buttons["rebuild-player-transport"]
+        guard transport.waitForExistence(timeout: 10) else { XCTFail("Full player missing"); return }
+        capture("04 Now playing", app)
+        app.buttons["Lyrics"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 8))
+        capture("05 Lyrics", app)
+        app.buttons["Back to cover"].tap()
+        app.buttons["Queue"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 8))
+        capture("06 Queue", app)
+        app.buttons["Done"].tap()
+        app.buttons["Close player"].firstMatch.tap()
+        tab("Library").tap()
+        let grid = app.textFields["velora-grid-search"]
+        guard grid.waitForExistence(timeout: 10) else { XCTFail("Collection grid missing"); return }
+        capture("07 Library", app)
+        app.buttons["Playlists"].firstMatch.tap()
+        capture("08 Playlists", app)
+        tab("Search").tap()
+        let search = app.textFields["rebuild-search"]
+        guard search.waitForExistence(timeout: 10) else { XCTFail("Search missing"); return }
+        capture("09 Search", app)
+        search.tap()
+        search.typeText("Music X")
+        XCTAssertEqual(search.value as? String, "Music X")
+        capture("10 Search editing", app)
+        app.buttons["Close search keyboard"].tap()
+        tab("Home").tap()
+        let profile = app.buttons["Profile"].firstMatch
+        guard profile.waitForExistence(timeout: 10) else { XCTFail("Profile entry missing"); return }
+        profile.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 8))
+        capture("11 Profile", app)
+        app.swipeUp()
+        let audio = app.buttons["rebuild-open-audiolab"].firstMatch
+        if audio.exists && audio.isHittable {
+            audio.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 8))
+            capture("12 Audio Lab", app)
+        } else { XCTFail("Audio Lab could not be reached") }
+    }
+
+    @MainActor
     func testUntagCardScroll() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
