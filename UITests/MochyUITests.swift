@@ -3,6 +3,58 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXLibraryLifecycle() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("Fixture catalog unavailable"); return }
+        let tab = app.descendants(matching: .any)["rebuild-tab-library"].firstMatch
+        if tab.exists { tab.tap() } else { app.tabBars.buttons["Library"].tap() }
+        let playlists = app.buttons["musicx-grid-playlists"]
+        XCTAssertTrue(playlists.waitForExistence(timeout: 8))
+        playlists.tap()
+        XCTAssertTrue(playlists.isSelected)
+        XCTAssertTrue(app.staticTexts["Your playlists"].waitForExistence(timeout: 8))
+        capture("Library playlists selected", app)
+        let manage = app.buttons["Manage library"].firstMatch
+        manage.tap()
+        let create = app.buttons["New playlist"].firstMatch
+        for _ in 0..<4 {
+            if create.exists && create.isHittable { break }
+            app.swipeUp()
+        }
+        guard create.exists && create.isHittable else { XCTFail("New playlist unavailable"); return }
+        create.tap()
+        let alert = app.alerts["New playlist"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 8))
+        alert.textFields.firstMatch.tap()
+        let name = "QA " + String(UUID().uuidString.prefix(6))
+        alert.textFields.firstMatch.typeText(name)
+        alert.buttons["Create"].tap()
+        let count = app.staticTexts["musicx-playlist-count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        capture("Playlist created", app)
+        app.buttons["Add songs"].tap()
+        let add = app.buttons["Add Home audio 1"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 8))
+        add.tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(count.waitForExistence(timeout: 8))
+        XCTAssertEqual(count.label, "1 songs")
+        capture("Playlist with saved song", app)
+        app.buttons["Rename playlist"].tap()
+        let rename = app.alerts["Rename playlist"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 8))
+        let field = rename.textFields.firstMatch
+        field.tap()
+        field.typeText(" updated")
+        rename.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars[name + " updated"].waitForExistence(timeout: 8))
+        capture("Playlist renamed", app)
+    }
+
+    @MainActor
     func testMusicXSearchRecoveryAndFilters() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
@@ -27,8 +79,10 @@ final class MochyUITests: XCTestCase {
         }
         submit("alpha")
         submit("beta")
-        XCTAssertTrue(app.staticTexts["Home audio 2"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Home audio 1"].exists)
+        let catalog = app.descendants(matching: .any)["musicx-search-catalog"].firstMatch
+        XCTAssertTrue(catalog.waitForExistence(timeout: 10))
+        XCTAssertTrue(catalog.staticTexts["Home audio 2"].waitForExistence(timeout: 10))
+        XCTAssertFalse(catalog.staticTexts["Home audio 1"].exists)
         capture("Search recent request result", app)
         let albums = app.buttons["musicx-filter-Albums"]
         albums.tap()
@@ -85,7 +139,10 @@ final class MochyUITests: XCTestCase {
         let grid = app.textFields["velora-grid-search"]
         guard grid.waitForExistence(timeout: 10) else { XCTFail("Collection grid missing"); return }
         capture("07 Library", app)
-        app.buttons["Playlists"].firstMatch.tap()
+        let playlists = app.buttons["musicx-grid-playlists"]
+        playlists.tap()
+        XCTAssertTrue(playlists.isSelected)
+        XCTAssertTrue(app.staticTexts["Your playlists"].waitForExistence(timeout: 8))
         capture("08 Playlists", app)
         tab("Search").tap()
         let search = app.textFields["rebuild-search"]

@@ -688,27 +688,33 @@ struct VeloraGrid: View {
     @FocusState private var searching: Bool
     @State private var columns = 3
     @State private var reverse = false
+    @State private var editingPlaylist: UUID?
     let open: (VeloraMix) -> Void
     let manage: () -> Void
 
-    private var data: [VeloraMix] {
-        let saved = library.data
-        let local: [VeloraMix]
+    private var local: [VeloraMix] {
         if playlists {
-            local = saved.playlists.map { list in
-                VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { saved.tracks[$0] })
+            return library.data.playlists.map { list in
+                VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { library.data.tracks[$0] })
             }
-        } else {
-            let ids = Set(saved.saved + saved.liked + Array(saved.downloads.keys))
-            let collectionTracks = ids.compactMap { saved.tracks[$0] }
-            let groups = Dictionary(grouping: collectionTracks, by: { ($0.artist + " / " + ($0.album?.nonEmpty ?? $0.title)) })
-            local = groups.keys.sorted().map { VeloraMix(id: "local-" + $0, title: groups[$0]?.first?.album ?? groups[$0]?.first?.title ?? $0, tracks: groups[$0] ?? []) }
         }
+        return library.musicXAlbums.map { album in
+            VeloraMix(id: album.id, title: album.title, tracks: album.tracks)
+        }
+    }
+
+    private var discover: [VeloraMix] {
         let remote = feed.picks.filter { playlists ? $0.remote?.filter != .albums : $0.remote?.filter == .albums }
-        var seen = Set<String>()
-        let combined = local + remote + (playlists ? [] : albums)
-        let result = combined.filter { seen.insert($0.id).inserted }.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
-        return reverse ? Array(result.reversed()) : result
+        var seen = Set(local.map(\.id))
+        return (remote + (playlists ? [] : albums)).filter { seen.insert($0.id).inserted }
+    }
+
+    private func visible(_ mixes: [VeloraMix]) -> [VeloraMix] {
+        let matches = mixes.filter { mix in
+            query.isEmpty || ([mix.title, mix.remote?.detail ?? ""] + mix.tracks.flatMap { [$0.title, $0.artist, $0.album ?? ""] })
+                .joined(separator: " ").localizedCaseInsensitiveContains(query)
+        }
+        return reverse ? Array(matches.reversed()) : matches
     }
 
     var body: some View {
@@ -716,10 +722,10 @@ struct VeloraGrid: View {
             HStack {
                 Button { reverse.toggle() } label: { Image(systemName: "arrow.up.arrow.down").frame(width: 46, height: 46).background(Color(white: 0.97), in: Circle()) }.accessibilityLabel("Reverse order")
                 Spacer()
-                Picker("Collection", selection: $playlists) {
-                    Text("Albums").tag(false)
-                    Text("Playlists").tag(true)
-                }.pickerStyle(.segmented).frame(width: 192)
+                HStack(spacing: 3) {
+                    segment("Albums", value: false)
+                    segment("Playlists", value: true)
+                }.padding(3).background(Color.primary.opacity(0.05), in: Capsule())
                 Spacer()
                 Button { columns = columns == 3 ? 2 : 3 } label: { Image(systemName: "square.grid.2x2").frame(width: 46, height: 46).background(Color(white: 0.97), in: Circle()) }.accessibilityLabel("Change grid size")
             }.foregroundStyle(ink).padding(.top, 8)
@@ -743,26 +749,36 @@ struct VeloraGrid: View {
                 }.buttonStyle(.plain).accessibilityLabel("Manage library")
             }
             ScrollView {
-                let items = data
-                if items.isEmpty && loadingAlbums && !playlists {
-                    ProgressView().padding(40)
-                } else if items.isEmpty {
-                    ContentUnavailableView("No matches", systemImage: "square.stack", description: Text(query.isEmpty ? "Add music to your library using Manage." : query))
-                }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
-                    ForEach(items) { mix in
-                        Button { searching = false; open(mix) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
-                                Text(mix.title).font(.caption2.weight(.semibold)).lineLimit(1)
-                                Text(mix.remote?.detail ?? mix.tracks.first?.artist ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        }.accessibilityLabel(mix.title).accessibilityIdentifier("grid-" + mix.id)
+                let owned = visible(local)
+                let suggestions = visible(discover)
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(playlists ? "Your playlists" : "Your albums")
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                    if owned.isEmpty {
+                        if query.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(playlists ? "Create a playlist for your favorite music." : "Save or import music to build your library.")
+                                    .foregroundStyle(.secondary).font(.subheadline)
+                                Button("Manage library") { searching = false; manage() }.buttonStyle(.bordered)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                        } else if suggestions.isEmpty {
+                            ContentUnavailableView("No matches", systemImage: "magnifyingglass", description: Text(query))
+                        }
+                    } else {
+                        collectionGrid(owned)
+                    }
+                    if !suggestions.isEmpty {
+                        Text(playlists ? "Discover playlists" : "Discover albums")
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                        collectionGrid(suggestions)
+                    } else if loadingAlbums && !playlists {
+                        ProgressView("Loading discovery").padding(.vertical, 20)
                     }
                 }
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
         }.padding(.horizontal, 15)
+        .navigationDestination(item: $editingPlaylist) { RecordingPlaylistDetail(playlistID: $0) }
         .task {
             defer { loadingAlbums = false }
             guard albums.isEmpty else { return }
@@ -778,6 +794,42 @@ struct VeloraGrid: View {
                 found = albumMixes(entries)
             }
             if !Task.isCancelled { albums = found }
+        }
+    }
+
+    private func segment(_ name: String, value: Bool) -> some View {
+        Button { playlists = value } label: {
+            Text(name).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 9).frame(minHeight: 44)
+                .background(playlists == value ? Color.white : Color.clear, in: Capsule())
+                .foregroundStyle(playlists == value ? ink : .secondary)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(playlists == value ? .isSelected : [])
+        .accessibilityIdentifier(value ? "musicx-grid-playlists" : "musicx-grid-albums")
+    }
+
+    private func collectionGrid(_ mixes: [VeloraMix]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
+            ForEach(mixes) { mix in
+                Button { searching = false; open(mix) } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
+                        Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                        Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) songs")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(mix.title)
+                    .accessibilityIdentifier("grid-" + mix.id)
+                    .contextMenu {
+                        if playlists, let id = UUID(uuidString: mix.id),
+                           library.data.playlists.contains(where: { $0.id == id }) {
+                            Button("Edit playlist", systemImage: "pencil") { editingPlaylist = id }
+                        }
+                    }
+            }
         }
     }
 

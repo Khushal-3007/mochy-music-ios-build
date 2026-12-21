@@ -25,7 +25,10 @@ final class Library: ObservableObject {
 
     @discardableResult
     func change(_ edit: (inout LibraryData) -> Void) -> Bool {
-        guard isReadable else { return false }
+        guard isReadable else {
+            self.error = "Music X cannot change the library because the existing data could not be opened."
+            return false
+        }
         var copy = data
         edit(&copy)
         do {
@@ -33,7 +36,7 @@ final class Library: ObservableObject {
             data = copy
             return true
         } catch {
-            self.error = "Mochy couldn't save the library. \(error.localizedDescription)"
+            self.error = "Music X couldn't save the library. \(error.localizedDescription)"
             return false
         }
     }
@@ -42,7 +45,9 @@ final class Library: ObservableObject {
         guard let filename, !filename.isEmpty, filename != ".", filename != "..",
               !filename.contains("/"), !filename.contains("\\") else { return nil }
         let url = directory.appending(path: filename)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue ? url : nil
     }
 
     func playableURL(_ track: Track, excluding: Set<URL> = []) async throws -> URL {
@@ -50,8 +55,12 @@ final class Library: ObservableObject {
     }
 
     func playableMedia(_ track: Track, excluding: Set<URL> = []) async throws -> PlayableMedia {
-        if let url = fileURL(track.filename ?? data.downloads[track.id]), !excluding.contains(url) {
-            return PlayableMedia(url: url, duration: track.duration)
+        // Try both recorded file locations. A stale import filename must not shadow
+        // an available download, and an excluded local attempt should permit fallback.
+        for filename in [track.filename, data.downloads[track.id]] {
+            if let url = fileURL(filename), !excluding.contains(url) {
+                return PlayableMedia(url: url, duration: track.duration)
+            }
         }
         if track.source == .local { throw MusicError.missingFile }
         return try await Catalog.media(for: track, excluding: excluding)
@@ -82,7 +91,7 @@ final class Library: ObservableObject {
                 data, text: try String(contentsOf: url, encoding: .utf8),
                 fallback: url.deletingPathExtension().lastPathComponent
             ) else { throw MusicError.invalidData }
-            change { $0 = imported }
+            guard change({ $0 = imported }) else { throw CocoaError(.fileWriteUnknown) }
             return
         }
         let filename = UUID().uuidString + "." + url.pathExtension.lowercased()
@@ -129,6 +138,7 @@ final class Library: ObservableObject {
             if !change({ $0.save(track) }) {
                 try? FileManager.default.removeItem(at: destination)
                 if let cover { try? FileManager.default.removeItem(at: directory.appending(path: cover)) }
+                throw CocoaError(.fileWriteUnknown)
             }
         } catch {
             try? FileManager.default.removeItem(at: destination)
@@ -136,13 +146,14 @@ final class Library: ObservableObject {
         }
     }
 
-    private var activeDownloads = Set<String>()
+    @Published private(set) var activeDownloads = Set<String>()
 
     func download(_ track: Track) async throws {
-        guard data.downloads[track.id] == nil, activeDownloads.insert(track.id).inserted else { return }
+        guard fileURL(data.downloads[track.id]) == nil, activeDownloads.insert(track.id).inserted else { return }
         defer { activeDownloads.remove(track.id) }
         let url = try await playableURL(track)
         let (temp, response) = try await URLSession.shared.download(from: url)
+        defer { try? FileManager.default.removeItem(at: temp) }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw MusicError.badResponse((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
@@ -167,6 +178,7 @@ final class Library: ObservableObject {
             }
             if !change({ $0.save(track); $0.downloads[track.id] = filename }) {
                 try? FileManager.default.removeItem(at: destination)
+                throw CocoaError(.fileWriteUnknown)
             }
         } catch {
             try? FileManager.default.removeItem(at: destination)
@@ -175,9 +187,15 @@ final class Library: ObservableObject {
     }
 
     func removeDownload(_ track: Track) {
-        let file = fileURL(data.downloads[track.id])
-        if change({ $0.downloads.removeValue(forKey: track.id) }), let file {
-            try? FileManager.default.removeItem(at: file)
-        }
+        let filename = data.downloads[track.id]
+        guard change({ $0.downloads.removeValue(forKey: track.id) }) else { return }
+        // Only remove files created by this downloader. Preserve a file that any
+        // other downloaded or imported track still references.
+        guard let filename, filename.hasPrefix("download-"),
+              !data.downloads.values.contains(filename),
+              !data.tracks.values.contains(where: { $0.filename == filename }),
+              let file = fileURL(filename) else { return }
+        do { try FileManager.default.removeItem(at: file) }
+        catch { self.error = "The download was removed from your library but its file could not be removed." }
     }
 }

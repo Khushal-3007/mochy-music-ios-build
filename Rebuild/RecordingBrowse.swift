@@ -205,7 +205,13 @@ struct RecordingSearch: View {
             }.padding(.vertical, 16)
         } else if !online.isEmpty {
             Text("Catalog results").font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(online) { entry in RecordingEntryRow(entry: entry) }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(online) { entry in
+                    RecordingEntryRow(entry: entry)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("musicx-search-catalog")
         }
     }
 
@@ -364,7 +370,7 @@ struct RecordingSearch: View {
     private func searchSuggestions(_ term: String) async throws -> Catalog.SearchSuggestions {
         #if DEBUG
         if searchFixture {
-            try? await Task.sleep(for: .milliseconds(term.lowercased() == "alpha" ? 800 : 50))
+            try? await Task.sleep(for: .milliseconds(term.lowercased() == "alpha" ? 1800 : 50))
             let track = fixtureTrack(term.lowercased() == "alpha" ? 1 : 2)
             return Catalog.SearchSuggestions(queries: [term + " suggestion"], recommendations: track.map { [.track($0)] } ?? [])
         }
@@ -376,7 +382,7 @@ struct RecordingSearch: View {
         #if DEBUG
         if searchFixture {
             let normalized = term.lowercased()
-            try? await Task.sleep(for: .milliseconds(normalized == "alpha" ? 950 : 100))
+            try? await Task.sleep(for: .milliseconds(normalized == "alpha" ? 4500 : 100))
             if normalized == "retry" {
                 try Task.checkCancellation()
                 fixtureRetries += 1
@@ -396,60 +402,117 @@ struct RecordingSearch: View {
     }
 }
 
+struct MusicXAlbum: Identifiable {
+    let id: String
+    let title: String
+    let artist: String
+    let tracks: [Track]
+}
+
+extension Library {
+    var orderedMusicXTracks: [Track] {
+        let validDownloads = data.downloads.keys.sorted().filter { fileURL(data.downloads[$0]) != nil }
+        let ids = data.saved + data.liked + data.playlists.flatMap(\.tracks) + validDownloads
+        var seen = Set<String>()
+        return ids.compactMap { seen.insert($0).inserted ? data.tracks[$0] : nil }
+    }
+
+    var downloadedMusicXTracks: [Track] {
+        orderedMusicXTracks.filter { fileURL(data.downloads[$0.id]) != nil }
+    }
+
+    var offlineMusicXTracks: [Track] {
+        orderedMusicXTracks.filter { fileURL($0.filename) != nil || fileURL(data.downloads[$0.id]) != nil }
+    }
+
+    var musicXAlbums: [MusicXAlbum] {
+        var albums: [String: [Track]] = [:]
+        for track in orderedMusicXTracks {
+            let artist = track.artist
+            let album = track.album?.nonEmpty
+            // Unlabelled singles remain separate, even when titles coincide.
+            let key = album.map { "album-\(artist.utf8.count):\(artist)\($0)" } ?? "single-" + track.id
+            albums[key, default: []].append(track)
+        }
+        return albums.compactMap { key, tracks in
+            guard let first = tracks.first else { return nil }
+            return MusicXAlbum(id: key, title: first.album?.nonEmpty ?? first.title,
+                               artist: first.artist, tracks: tracks)
+        }.sorted { first, second in
+            let titles = first.title.localizedStandardCompare(second.title)
+            if titles != .orderedSame { return titles == .orderedAscending }
+            let artists = first.artist.localizedStandardCompare(second.artist)
+            return artists == .orderedSame ? first.id < second.id : artists == .orderedAscending
+        }
+    }
+}
+
 struct RecordingLibrary: View {
     @EnvironmentObject private var library: Library
     @State private var query = ""
     @State private var importing = false
+    @State private var importProgress: String?
+    @State private var importReport: String?
     @State private var naming = false
     @State private var name = ""
-    @State private var error: String?
+    @State private var openedPlaylist: UUID?
     var openProfile: () -> Void
 
-    private var songs: [Track] {
-        var seen = Set<String>()
-        return (library.data.saved + library.data.liked + library.data.playlists.flatMap(\.tracks))
-            .compactMap { seen.insert($0).inserted ? library.data.tracks[$0] : nil }
-    }
+    private var songs: [Track] { library.orderedMusicXTracks }
     private var liked: [Track] { library.data.liked.compactMap { library.data.tracks[$0] } }
-    private var imported: [Track] { songs.filter { $0.source == .local } }
+    private var imported: [Track] { library.offlineMusicXTracks.filter { $0.source == .local } }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 11) {
                 RecordingHeader(title: "Library", openProfile: openProfile)
-                TextField("Search your library", text: $query)
-                    .padding(.horizontal, 14).frame(height: 42).recordingPanel(radius: 21)
-                    .accessibilityIdentifier("rebuild-library-search")
-                if query.isEmpty {
-                    VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    TextField("Search your library", text: $query)
+                        .accessibilityIdentifier("rebuild-library-search")
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                        }.buttonStyle(.plain).accessibilityLabel("Clear library search")
+                    }
+                }.padding(.horizontal, 14).frame(minHeight: 44).recordingPanel(radius: 21)
+                if let importProgress {
+                    ProgressView(importProgress).padding(.vertical, 8)
+                }
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ScrollView(.horizontal) {
                         HStack(spacing: 7) {
                             filterChip("All", selected: true) {
                                 RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true)
                             }
                             filterChip("Local & downloaded") {
-                                RecordingTrackList(title: "Local & downloaded", tracks: songs.filter {
-                                    $0.source == .local || library.data.downloads[$0.id] != nil
-                                })
+                                RecordingTrackList(title: "Local & downloaded", tracks: library.offlineMusicXTracks)
                             }
-                            filterChip("Cached") {
-                                RecordingTrackList(title: "Cached", tracks: songs.filter { library.data.downloads[$0.id] != nil })
+                            filterChip("Downloaded") {
+                                RecordingTrackList(title: "Downloaded", tracks: library.downloadedMusicXTracks)
                             }
                             filterChip("History") {
                                 RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
                             }
-                        }
-                        HStack(spacing: 7) {
                             filterChip("Genres") {
                                 RecordingGroupList(title: "Genres", groups: Track.genreGroups(songs))
                             }
                             filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
                         }
-                    }.padding(.top, 13)
+                    }.scrollIndicators(.hidden).padding(.top, 13)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                         tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true) }
-                        tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { playlistList }
-                        tile("Albums", Set(songs.compactMap(\.album)).count, songs.first) {
-                            RecordingGroupList(title: "Albums", groups: Dictionary(grouping: songs.filter { $0.album != nil }, by: { $0.album ?? "" }))
+                        tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { RecordingPlaylistList() }
+                        tile("Albums", library.musicXAlbums.count, songs.first) {
+                            List(library.musicXAlbums) { album in
+                                NavigationLink {
+                                    RecordingTrackList(title: album.title, tracks: album.tracks)
+                                } label: {
+                                    VStack(alignment: .leading) {
+                                        Text(album.title)
+                                        Text(album.artist).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }.navigationTitle("Albums").toolbar(.visible, for: .navigationBar)
                         }
                         tile("Artists", Set(songs.map(\.artist).filter { !$0.isEmpty }).count, songs.last) {
                             RecordingGroupList(title: "Artists", groups: Dictionary(grouping: songs.filter { !$0.artist.isEmpty }, by: \.artist))
@@ -459,52 +522,61 @@ struct RecordingLibrary: View {
                     tile("Liked", liked.count, liked.first) { RecordingTrackList(title: "Liked", tracks: liked) }
                     HStack {
                         Button("Import files", systemImage: "square.and.arrow.down") { importing = true }
+                            .disabled(importProgress != nil)
                         Spacer()
                         Button("New playlist", systemImage: "plus") { name = ""; naming = true }
                     }.font(.system(size: 14, weight: .semibold)).padding(.vertical, 10)
                 } else {
-                    ForEach(songs.filter { ("\($0.title) \($0.artist)").localizedCaseInsensitiveContains(query) }) {
-                        RecordingTrackRow(track: $0)
+                    let matches = songs.filter {
+                        [$0.title, $0.artist, $0.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(query)
                     }
+                    if matches.isEmpty { ContentUnavailableView("No matching music", systemImage: "magnifyingglass") }
+                    ForEach(matches) { track in RecordingTrackRow(track: track, context: matches) }
                 }
                 RecordingBottomSpacer()
             }.padding(.horizontal, 23).padding(.top, 5)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .commaSeparatedText], allowsMultipleSelection: true) { result in
             Task {
-                do { for file in try result.get() { try await library.importDocument(file) } }
-                catch { self.error = error.localizedDescription }
+                switch result {
+                case .success(let files):
+                    var imported = 0
+                    var failures: [String] = []
+                    for (index, file) in files.enumerated() {
+                        importProgress = "Importing \(index + 1) of \(files.count)…"
+                        do { try await library.importDocument(file); imported += 1 }
+                        catch { failures.append("\(file.lastPathComponent): \(error.localizedDescription)") }
+                    }
+                    importProgress = nil
+                    importReport = (["Imported \(imported) of \(files.count) files. CSV imports contain playlist metadata."] + failures).joined(separator: "\n")
+                case .failure(let error):
+                    let nsError = error as NSError
+                    if !(nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError) {
+                        importReport = error.localizedDescription
+                    }
+                }
             }
         }
         .alert("New playlist", isPresented: $naming) {
             TextField("Name", text: $name)
             Button("Create") {
-                if let value = name.nonEmpty {
-                    library.change { $0.playlists.append(Playlist(name: value)) }
-                }
-            }
+                guard let value = name.nonEmpty else { return }
+                let playlist = Playlist(name: value)
+                if library.change({ $0.playlists.append(playlist) }) { openedPlaylist = playlist.id }
+            }.disabled(name.nonEmpty == nil)
             Button("Cancel", role: .cancel) {}
-        }
-        .alert("Import failed", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("OK") { error = nil }
-        } message: { Text(error ?? "") }
+        } message: { Text("Enter a name for your playlist.") }
+        .navigationDestination(item: $openedPlaylist) { id in RecordingPlaylistDetail(playlistID: id) }
+        .alert("Import results", isPresented: Binding(get: { importReport != nil }, set: { if !$0 { importReport = nil } })) {
+            Button("OK") { importReport = nil }
+        } message: { Text(importReport ?? "") }
     }
 
     private var sortedSongs: [Track] {
-        songs.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    }
-
-    private var playlistList: some View {
-        List {
-            ForEach(library.data.playlists) { item in
-                NavigationLink(item.name) {
-                    RecordingTrackList(title: item.name, tracks: item.tracks.compactMap { library.data.tracks[$0] })
-                }
-            }
-            Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
+        songs.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }
-        .navigationTitle("Playlists")
-        .toolbar { Button("New playlist") { name = ""; naming = true } }
     }
 
     private func filterChip<Destination: View>(_ title: String, selected: Bool = false,
@@ -512,7 +584,7 @@ struct RecordingLibrary: View {
         NavigationLink(destination: destination) {
             Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
                 .padding(.horizontal, 13)
-                .frame(height: 33)
+                .frame(minHeight: 44)
                 .background(.white.opacity(selected ? 0.19 : 0.09), in: Capsule())
         }.buttonStyle(.plain)
     }
@@ -537,6 +609,128 @@ struct RecordingLibrary: View {
     }
 }
 
+struct RecordingPlaylistList: View {
+    @EnvironmentObject private var library: Library
+    @State private var naming = false
+    @State private var name = ""
+    @State private var selected: UUID?
+
+    var body: some View {
+        List {
+            if library.data.playlists.isEmpty { Text("Create a playlist to collect your music.").foregroundStyle(.secondary) }
+            ForEach(library.data.playlists) { playlist in
+                NavigationLink { RecordingPlaylistDetail(playlistID: playlist.id) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(playlist.name)
+                        Text("\(playlist.tracks.count) songs").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Playlists")
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar { Button("New playlist") { name = ""; naming = true } }
+        .alert("New playlist", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Create") {
+                guard let value = name.nonEmpty else { return }
+                let playlist = Playlist(name: value)
+                if library.change({ $0.playlists.append(playlist) }) { selected = playlist.id }
+            }.disabled(name.nonEmpty == nil)
+            Button("Cancel", role: .cancel) {}
+        }
+        .navigationDestination(item: $selected) { RecordingPlaylistDetail(playlistID: $0) }
+    }
+}
+
+struct RecordingPlaylistDetail: View {
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
+    @Environment(\.dismiss) private var dismiss
+    let playlistID: UUID
+    @State private var adding = false
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var deleting = false
+
+    private var playlist: Playlist? { library.data.playlists.first { $0.id == playlistID } }
+    private var tracks: [Track] { playlist?.tracks.compactMap { library.data.tracks[$0] } ?? [] }
+    private var available: [Track] {
+        let contained = Set(playlist?.tracks ?? [])
+        return library.orderedMusicXTracks.filter { !contained.contains($0.id) }
+    }
+
+    var body: some View {
+        List {
+            if let playlist {
+                Text("\(tracks.count) songs")
+                    .foregroundStyle(.secondary).accessibilityIdentifier("musicx-playlist-count")
+                if tracks.isEmpty { Text("Add music from your library to get started.").foregroundStyle(.secondary) }
+                Button("Add songs", systemImage: "music.note.list") { adding = true }
+                if let first = tracks.first {
+                    Button("Play playlist", systemImage: "play.fill") { player.start(first, in: tracks) }
+                }
+                ForEach(tracks) { track in
+                    RecordingTrackRow(track: track, context: tracks)
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Remove", role: .destructive) {
+                                update { $0.tracks.removeAll { $0 == track.id } }
+                            }
+                        }.contextMenu {
+                            Button("Remove from playlist", role: .destructive) {
+                                update { $0.tracks.removeAll { $0 == track.id } }
+                            }
+                        }
+                }
+                Button("Rename playlist") { name = playlist.name; renaming = true }
+                Button("Delete playlist", role: .destructive) { deleting = true }
+                Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            } else {
+                ContentUnavailableView("Playlist unavailable", systemImage: "music.note.list")
+            }
+        }
+        .navigationTitle(playlist?.name ?? "Playlist")
+        .toolbar(.visible, for: .navigationBar)
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                List {
+                    if available.isEmpty { Text("No additional saved songs.").foregroundStyle(.secondary) }
+                    ForEach(available) { track in
+                        Button {
+                            update { if !$0.tracks.contains(track.id) { $0.tracks.append(track.id) } }
+                        } label: {
+                            HStack {
+                                RecordingTrackLabel(track: track)
+                                Image(systemName: "plus.circle")
+                            }
+                        }.buttonStyle(.plain).accessibilityLabel("Add " + track.title)
+                    }
+                }.navigationTitle("Add songs")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { adding = false } } }
+            }
+        }
+        .alert("Rename playlist", isPresented: $renaming) {
+            TextField("Name", text: $name)
+            Button("Save") { if let value = name.nonEmpty { update { $0.name = value } } }
+                .disabled(name.nonEmpty == nil)
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete this playlist?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete playlist", role: .destructive) {
+                if library.change({ $0.playlists.removeAll { $0.id == playlistID } }) { dismiss() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The songs stay in your library.") }
+    }
+
+    private func update(_ action: (inout Playlist) -> Void) {
+        library.change {
+            guard let index = $0.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+            action(&$0.playlists[index])
+        }
+    }
+}
+
 struct RecordingGroupList: View {
     let title: String
     let groups: [String: [Track]]
@@ -549,7 +743,7 @@ struct RecordingGroupList: View {
                 NavigationLink(name) { RecordingTrackList(title: name, tracks: groups[name] ?? []) }
             }
             Section { RecordingBottomSpacer().listRowBackground(Color.clear).listRowSeparator(.hidden) }
-        }.navigationTitle(title)
+        }.navigationTitle(title).toolbar(.visible, for: .navigationBar)
     }
 }
 
@@ -621,7 +815,7 @@ struct RecordingTrackList: View {
                 }
             }
         }
-        .navigationTitle(title)
+        .navigationTitle(title).toolbar(.visible, for: .navigationBar)
     }
 
     private func trackRows(_ rows: [Track], queue: [Track]) -> some View {
@@ -685,6 +879,12 @@ struct RecordingTrackRow: View {
                 else { player.start(track, in: context) }
             } label: { RecordingTrackLabel(track: track) }.buttonStyle(.plain)
                 .accessibilityIdentifier((indexed ? "indexed-track-" : "track-") + track.id)
+            if library.activeDownloads.contains(track.id) {
+                ProgressView().accessibilityLabel("Downloading " + track.title)
+            } else if library.fileURL(library.data.downloads[track.id]) != nil {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary)
+                    .accessibilityLabel("Downloaded")
+            }
             Menu {
                 Button("Play next") { player.append(track, next: true) }
                 Button("Add to queue") { player.append(track) }
@@ -704,7 +904,9 @@ struct RecordingTrackRow: View {
                         }
                     }
                 }
-                if library.data.downloads[track.id] != nil {
+                if library.activeDownloads.contains(track.id) {
+                    Button("Downloading…") {}.disabled(true)
+                } else if library.fileURL(library.data.downloads[track.id]) != nil {
                     Button("Remove download", role: .destructive) { library.removeDownload(track) }
                 } else if track.source != .local {
                     Button("Download") {
@@ -794,7 +996,7 @@ struct RecordingEntries: View {
                 ForEach(entries) { RecordingEntryRow(entry: $0) }
                 RecordingBottomSpacer()
             }.padding(23)
-        }.navigationTitle(title)
+        }.navigationTitle(title).toolbar(.visible, for: .navigationBar)
     }
 }
 
