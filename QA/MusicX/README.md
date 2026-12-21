@@ -6,9 +6,9 @@ The broad smoke test visits Home, Mixes, Now Playing, Lyrics, Queue, Library, Pl
 
 | Cycle | Focus | Status |
 |---|---|---|
-| 01 | Branding, first launch, native navigation, Home | In progress |
-| 02 | Search and discovery behavior | Pending |
-| 03 | Library, playlists, imports, downloads | Pending |
+| 01 | Branding, first launch, native navigation, Home | Smoke passed, independent criticism remains |
+| 02 | Search and discovery behavior | Smoke passed, one unscoped assertion failed; visual Search recovery recorded |
+| 03 | Library, playlists, imports, downloads | Candidate in CI |
 | 04 | Playback controls, queue, mini-player | Pending |
 | 05 | Lyrics and timeline interaction | Pending |
 | 06 | Alternate player styles and gestures | Pending |
@@ -18,3 +18,11 @@ The broad smoke test visits Home, Mixes, Now Playing, Lyrics, Queue, Library, Pl
 | 10 | End-to-end regression and final delivery | Pending |
 
 Capture paths and reports are added after real runs. Provider/account/device coverage must remain explicitly unverified if it cannot be exercised.
+
+## Cycle artifacts
+
+| Cycle | Commit | Run | IPA SHA-256 | Actual screenshots |
+|---|---|---|---|---|
+| 01 | b216f62 | [50655097691](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50655097691) | d98fe28fdec3cea56e7da6f67a53b2ce69d087fcce0437c47df2c34fa7067c52 | Downloads/MusicX-QA/cycle-01/screenshots.jpg |
+| 02 | 20159fb | [50655573747](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50655573747) | 44e9f5a74dd4063925ff237dc44a555842f8b55e019cb67419e3ef9116cb6cb6 | Downloads/MusicX-QA/cycle-02/screenshots.jpg |
+| 03 | cec9afd | [50757455451](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50757455451) | Pending | Pending |
