@@ -7,7 +7,14 @@ import UIKit
 final class Player: ObservableObject {
     enum RepeatMode: String, CaseIterable { case off, all, one }
 
+    struct QueueOccurrence: Identifiable {
+        let id: UUID
+        let index: Int
+        let track: Track
+    }
+
     @Published private(set) var queue: [Track] = []
+    private var queueOccurrenceIDs: [UUID] = []
     @Published private(set) var index: Int?
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
@@ -31,6 +38,17 @@ final class Player: ObservableObject {
     }
 
     var track: Track? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
+    var queueOccurrences: [QueueOccurrence] {
+        zip(queue.indices, zip(queueOccurrenceIDs, queue)).map { offset, entry in
+            QueueOccurrence(id: entry.0, index: offset, track: entry.1)
+        }
+    }
+    var currentOccurrenceID: UUID? { index.flatMap { queueOccurrenceIDs.indices.contains($0) ? queueOccurrenceIDs[$0] : nil } }
+    var waitingForPlayback: Bool { wantsPlay && !playing }
+    var transportStatus: String {
+        if waitingForPlayback { return loading ? "Preparing audio" : "Waiting for audio" }
+        return playing ? "Playing" : "Paused"
+    }
     let engine = AVPlayer()
     private let library: Library
     private var request: Task<Void, Never>?
@@ -56,7 +74,7 @@ final class Player: ObservableObject {
     private var handledEnd = false
     private var pendingSeek: UUID?
     private var notices: [NSObjectProtocol] = []
-    private var wantsPlay = false
+    @Published private(set) var wantsPlay = false
     private var currentPlayID: UUID?
     private var currentPlaySeconds = 0.0
     private var lastCheckpoint = 0.0
@@ -68,13 +86,16 @@ final class Player: ObservableObject {
         autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true
         shuffle = UserDefaults.standard.bool(forKey: "shuffle")
         repeatMode = UserDefaults.standard.string(forKey: "repeatMode").flatMap(RepeatMode.init(rawValue:)) ?? .off
-        for id in library.data.queue {
-            if let track = library.data.tracks[id] { queue.append(track) }
+        let restored = library.data.queue.enumerated().compactMap { offset, id in
+            library.data.tracks[id].map { (offset, $0) }
         }
+        queue = restored.map { $0.1 }
+        queueOccurrenceIDs = queue.map { _ in UUID() }
         stationSeed = library.data.stationSeed.flatMap { library.data.tracks[$0] }
         stationFromLink = library.data.stationFromLink ?? false
         stationCursor = library.data.stationCursor
-        if let index = library.data.currentIndex, queue.indices.contains(index) {
+        if let savedIndex = library.data.currentIndex,
+           let index = restored.firstIndex(where: { $0.0 == savedIndex }) {
             self.index = index
             position = max(0, library.data.position)
             duration = PlaybackDuration.valid(track?.duration) ?? 0
@@ -107,6 +128,7 @@ final class Player: ObservableObject {
         queue = tracks.isEmpty ? [track] : tracks
         if let first = queue.firstIndex(where: { $0.id == track.id }) { index = first }
         else { queue.insert(track, at: 0); index = 0 }
+        queueOccurrenceIDs = queue.map { _ in UUID() }
         shuffledBack = []
         loadCurrent()
     }
@@ -120,33 +142,68 @@ final class Player: ObservableObject {
     }
 
     func append(_ track: Track, next: Bool = false) {
-        if next, let index { queue.insert(track, at: index + 1) }
-        else { queue.append(track) }
+        let insertion = next ? index.map { $0 + 1 } ?? queue.count : queue.count
+        queueOccurrenceIDs.insert(UUID(), at: insertion)
+        queue.insert(track, at: insertion)
+        shuffledBack = shuffledBack.map { $0 >= insertion ? $0 + 1 : $0 }
         if index == nil { index = 0; position = 0 }
         checkpoint()
     }
 
+    private func rearrangeQueue(_ ordered: [Int]) {
+        let oldIDs = queueOccurrenceIDs
+        let oldTracks = queue
+        let newOffsets = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element, $0.offset) })
+        shuffledBack = shuffledBack.compactMap { newOffsets[$0] }
+        queueOccurrenceIDs = ordered.map { oldIDs[$0] }
+        queue = ordered.map { oldTracks[$0] }
+        index = index.flatMap { newOffsets[$0] }
+    }
+
+    func move(at offsets: IndexSet, to destination: Int) {
+        let source = offsets.filter { queue.indices.contains($0) }.sorted()
+        guard !source.isEmpty, (0...queue.count).contains(destination) else { return }
+        var ordered = queue.indices.filter { !source.contains($0) }
+        let insertion = destination - source.filter { $0 < destination }.count
+        guard (0...ordered.count).contains(insertion) else { return }
+        ordered.insert(contentsOf: source, at: insertion)
+        rearrangeQueue(ordered)
+        checkpoint()
+    }
+
     func remove(at offsets: IndexSet) {
-        guard !offsets.isEmpty else { return }
+        let valid = offsets.filter { queue.indices.contains($0) }
+        guard !valid.isEmpty else { return }
         let selected = index
-        queue = queue.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
-        shuffledBack = []
-        guard let selected else { checkpoint(); return }
-        let adjusted = selected - offsets.filter { $0 < selected }.count
+        let removedCurrent = selected.map { valid.contains($0) } ?? false
+        let shouldPlay = wantsPlay
+        let ordered = queue.indices.filter { !valid.contains($0) }
+        rearrangeQueue(ordered)
         if queue.isEmpty {
             index = nil
-            loadCurrent()
-        } else if offsets.contains(selected) {
-            index = min(adjusted, queue.count - 1)
-            loadCurrent(autoPlay: wantsPlay)
+            loadCurrent(autoPlay: false)
+        } else if removedCurrent, let selected {
+            let successor = ordered.firstIndex(where: { $0 > selected }) ?? queue.count - 1
+            index = successor
+            loadCurrent(autoPlay: shouldPlay)
         } else {
-            index = adjusted
             checkpoint()
         }
     }
 
+    func select(occurrenceID: UUID) {
+        guard let index = queueOccurrenceIDs.firstIndex(of: occurrenceID) else { return }
+        select(index)
+    }
+
+    func remove(occurrenceID: UUID) {
+        guard let index = queueOccurrenceIDs.firstIndex(of: occurrenceID) else { return }
+        remove(at: IndexSet(integer: index))
+    }
+
     func select(_ index: Int) {
         guard queue.indices.contains(index) else { return }
+        if self.index == index { if !wantsPlay { resume() }; return }
         recordSkipIfNeeded()
         self.index = index
         shuffledBack = []
@@ -213,6 +270,7 @@ final class Player: ObservableObject {
             advanceAfterRadio = false
             if !nextTracks.isEmpty {
                 let nextIndex = queue.count
+                queueOccurrenceIDs.append(contentsOf: nextTracks.map { _ in UUID() })
                 queue.append(contentsOf: nextTracks)
                 if advance {
                     index = nextIndex

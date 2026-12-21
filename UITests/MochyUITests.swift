@@ -3,6 +3,51 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXQueueTransport() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("Fixture catalog unavailable"); return }
+        feature.tap()
+        let play = app.buttons["deck-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10))
+        play.tap()
+        let open = app.buttons["Open player"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let transport = app.buttons["rebuild-player-transport"]
+        XCTAssertTrue(transport.waitForExistence(timeout: 10))
+        let current = app.staticTexts["rebuild-track-title"]
+        let original = current.label
+        if transport.label == "Pause" { transport.tap() }
+        capture("Now Playing paused", app)
+        app.buttons["Queue"].tap()
+        let first = app.buttons["musicx-queue-row-0"]
+        let second = app.buttons["musicx-queue-row-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        XCTAssertTrue(first.isSelected)
+        capture("Queue current and upcoming", app)
+        let shuffle = app.buttons["musicx-queue-shuffle"]
+        let repeatMode = app.buttons["musicx-queue-repeat"]
+        XCTAssertTrue(shuffle.exists)
+        XCTAssertTrue(repeatMode.exists)
+        app.buttons["Edit"].tap()
+        capture("Queue editing", app)
+        app.buttons["Done"].firstMatch.tap()
+        if !second.exists {
+            app.buttons["Queue"].tap()
+        }
+        XCTAssertTrue(second.waitForExistence(timeout: 8))
+        second.tap()
+        XCTAssertTrue(second.isSelected)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 8))
+        XCTAssertNotEqual(current.label, original)
+        capture("Queue selection updates player", app)
+    }
+
+    @MainActor
     func testMusicXLibraryLifecycle() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
@@ -41,7 +86,7 @@ final class MochyUITests: XCTestCase {
         add.tap()
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(count.waitForExistence(timeout: 8))
-        XCTAssertEqual(count.label, "1 songs")
+        XCTAssertEqual(count.label, "1 song")
         capture("Playlist with saved song", app)
         app.buttons["Rename playlist"].tap()
         let rename = app.alerts["Rename playlist"]
@@ -126,6 +171,7 @@ final class MochyUITests: XCTestCase {
         let transport = app.buttons["rebuild-player-transport"]
         guard transport.waitForExistence(timeout: 10) else { XCTFail("Full player missing"); return }
         capture("04 Now playing", app)
+        if transport.label == "Pause" { transport.tap() }
         app.buttons["Lyrics"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-lyrics-page"].waitForExistence(timeout: 8))
         capture("05 Lyrics", app)

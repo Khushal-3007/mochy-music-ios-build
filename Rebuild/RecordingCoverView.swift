@@ -64,7 +64,7 @@ struct RecordingCoverView: View {
             ZStack(alignment: .top) {
                 Color.black
 
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
                     .frame(width: width, height: height)
                     .scaleEffect(1.3)
                     .blur(radius: 50)
@@ -78,7 +78,7 @@ struct RecordingCoverView: View {
 
                 // Curved cover artwork
                 ZStack(alignment: .top) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1200)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1200, fallbackTitle: track.title)
                         .frame(width: width, height: artHeight)
                         .clipShape(CoverArcShape())
                         .onLongPressGesture { openStyles() }
@@ -170,7 +170,7 @@ struct RecordingCoverView: View {
                                 library.change { $0.like(track) }
                             }
                             coverButton("backward.fill") { player.previous() }
-                            coverButton(player.playing ? "pause.fill" : "play.fill") { player.toggle() }
+                            coverButton(player.wantsPlay ? "pause.fill" : "play.fill") { player.toggle() }
                             coverButton("forward.fill") { player.next() }
                         }
                     }

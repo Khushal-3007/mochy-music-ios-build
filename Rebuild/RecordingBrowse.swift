@@ -599,7 +599,7 @@ struct RecordingLibrary: View {
                 }
                 Spacer()
                 if let cover {
-                    RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180)
+                    RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180, fallbackTitle: cover.title)
                         .frame(width: 56, height: 40).clipShape(.rect(cornerRadius: 9))
                         .rotationEffect(.degrees(-8)).offset(x: 9, y: 10)
                 }
@@ -622,7 +622,7 @@ struct RecordingPlaylistList: View {
                 NavigationLink { RecordingPlaylistDetail(playlistID: playlist.id) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(playlist.name)
-                        Text("\(playlist.tracks.count) songs").font(.caption).foregroundStyle(.secondary)
+                        Text(playlist.tracks.count == 1 ? "1 song" : "\(playlist.tracks.count) songs").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -663,7 +663,7 @@ struct RecordingPlaylistDetail: View {
     var body: some View {
         List {
             if let playlist {
-                Text("\(tracks.count) songs")
+                Text(tracks.count == 1 ? "1 song" : "\(tracks.count) songs")
                     .foregroundStyle(.secondary).accessibilityIdentifier("musicx-playlist-count")
                 if tracks.isEmpty { Text("Add music from your library to get started.").foregroundStyle(.secondary) }
                 Button("Add songs", systemImage: "music.note.list") { adding = true }
@@ -929,7 +929,7 @@ struct RecordingTrackLabel: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title)
                 .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)

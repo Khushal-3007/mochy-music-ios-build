@@ -91,30 +91,9 @@ private struct VeloraCover: View {
     let song: Track?
     let cover: URL?
     let title: String
-    @EnvironmentObject private var library: Library
 
     var body: some View {
-        if cover != nil || song?.filename.flatMap({ library.fileURL($0 + ".cover") }) != nil {
-            RecordingArt(url: cover, fileName: song?.filename, pixels: 800)
-        } else {
-            // Deterministic sleeves for untagged imports. Never replace supplied artwork.
-            let seed = title.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }
-            let color = Color(hue: Double((seed * 73) % 360) / 360, saturation: 0.82, brightness: 0.89)
-            GeometryReader { bounds in
-                let size = min(bounds.size.width, bounds.size.height)
-                ZStack {
-                    LinearGradient(colors: [color, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    ForEach(0..<10, id: \.self) { i in
-                        Circle().stroke(.white.opacity(0.34), lineWidth: size * 0.009)
-                            .frame(width: size * (0.45 + CGFloat(i) * 0.068))
-                            .offset(x: size * (seed.isMultiple(of: 2) ? 0.25 : -0.25), y: size * 0.15)
-                    }
-                    Text(title.uppercased()).font(.system(size: size * 0.15, weight: .black, design: .serif))
-                        .multilineTextAlignment(.center).foregroundStyle(.white)
-                        .lineLimit(2).minimumScaleFactor(0.6).padding(size * 0.1)
-                }.frame(width: bounds.size.width, height: bounds.size.height).clipped()
-            }
-        }
+        RecordingArt(url: cover, fileName: song?.filename, pixels: 800, fallbackTitle: title)
     }
 }
 
@@ -421,7 +400,7 @@ struct VeloraDeck: View {
                         Button {
                             if player.track?.id == chosen.id { player.toggle() } else { player.start(chosen, in: songs) }
                         } label: {
-                            Image(systemName: player.track?.id == chosen.id && player.playing ? "pause.circle" : "play.circle").font(.title2).foregroundStyle(ink)
+                            Image(systemName: player.track?.id == chosen.id && player.wantsPlay ? "pause.circle" : "play.circle").font(.title2).foregroundStyle(ink)
                         }.accessibilityIdentifier("deck-play")
                         Button { step(1) } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Next cover")
                     }.buttonStyle(DeckButton()).background(Color(white: 0.95), in: Capsule())
@@ -813,11 +792,19 @@ struct VeloraGrid: View {
     private func collectionGrid(_ mixes: [VeloraMix]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
             ForEach(mixes) { mix in
-                Button { searching = false; open(mix) } label: {
+                Button {
+                    searching = false
+                    if playlists, mix.tracks.isEmpty, let id = UUID(uuidString: mix.id),
+                       library.data.playlists.contains(where: { $0.id == id }) {
+                        editingPlaylist = id
+                    } else {
+                        open(mix)
+                    }
+                } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
                         Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
-                        Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) songs")
+                        Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? (mix.tracks.count == 1 ? "1 song" : "\(mix.tracks.count) songs"))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.plain)

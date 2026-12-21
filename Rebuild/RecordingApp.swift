@@ -50,12 +50,24 @@ enum RecordingTab: String, CaseIterable {
     case home = "Home", deck = "Mixes", search = "Search", library = "Library", profile = "Profile"
 }
 
+private struct MusicXDockHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 64
+}
+
+private extension EnvironmentValues {
+    var musicXDockHeight: CGFloat {
+        get { self[MusicXDockHeightKey.self] }
+        set { self[MusicXDockHeightKey.self] = newValue }
+    }
+}
+
 struct RecordingBottomSpacer: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.musicXDockHeight) private var dockHeight
 
     var body: some View {
         Color.clear
-            .frame(height: player.track == nil ? 96 : 168)
+            .frame(height: dockHeight + (player.track == nil ? 24 : 96))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -97,6 +109,7 @@ struct RecordingShell: View {
                                     .toolbar(.hidden, for: .navigationBar)
                             }
                             .environment(\.colorScheme, item == .profile ? .dark : .light)
+                            .environment(\.musicXDockHeight, systemTabHeight)
                             .tint(item == .profile ? .white : Color.indigo)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .opacity(item == tab ? 1 : 0)
@@ -127,6 +140,9 @@ struct RecordingShell: View {
         .tint(.white)
         .preferredColorScheme(!launchReady || expanded || tab == .profile ? .dark : .light)
         .environmentObject(velora)
+        .onChange(of: player.track?.id) { _, id in
+            if id == nil && expanded { setPlayer(false) }
+        }
         .task { await velora.load(library) }
         .sheet(isPresented: $adding) {
             NavigationStack {
@@ -177,7 +193,7 @@ struct RecordingShell: View {
                 HStack(spacing: 8) {
                     Button { setPlayer(true) } label: {
                         HStack(spacing: 10) {
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 160)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 160, fallbackTitle: track.title)
                                 .matchedGeometryEffect(id: "currentCover", in: coverMotion)
                                 .frame(width: 45, height: 45)
                                 .clipShape(.rect(cornerRadius: 9))
@@ -192,10 +208,12 @@ struct RecordingShell: View {
                     .accessibilityLabel("Open player")
                     .accessibilityValue(track.title)
                     Button { player.toggle() } label: {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                        MusicXTransportImage()
                             .frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel(player.playing ? "Pause" : "Play")
+                    .accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
+                    .accessibilityValue(player.transportStatus)
+                    .accessibilityIdentifier("musicx-mini-transport")
                     Button { player.next() } label: {
                         Image(systemName: "forward.fill").frame(width: 44, height: 44)
                     }
@@ -204,7 +222,7 @@ struct RecordingShell: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 9)
                 .frame(height: 60)
-                .background(.regularMaterial, in: .rect(cornerRadius: 18))
+                .modifier(MusicXMiniPlayerMaterial())
                 .environment(\.colorScheme, .light)
                 .foregroundStyle(Color.primary)
                 .overlay(alignment: .bottomLeading) {
@@ -213,8 +231,6 @@ struct RecordingShell: View {
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }.padding(.horizontal, 13).allowsHitTesting(false)
                 }
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.75), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                     if value.translation.height < -22 { setPlayer(true) }
                 })
@@ -299,6 +315,7 @@ struct RecordingArt: View {
     var url: URL?
     var fileName: String? = nil
     var pixels = 500
+    var fallbackTitle: String? = nil
     @State private var image: UIImage?
     @State private var imageKey: String?
 
@@ -314,6 +331,8 @@ struct RecordingArt: View {
                     Image(uiImage: image)
                         .resizable().scaledToFill()
                         .frame(width: bounds.size.width, height: bounds.size.height)
+                } else if let title = fallbackTitle?.nonEmpty {
+                    MusicXGeneratedCover(title: title)
                 } else {
                     Image(systemName: "music.note").foregroundStyle(.white.opacity(0.5))
                 }
@@ -324,8 +343,9 @@ struct RecordingArt: View {
         .task(id: key) {
             let requested = key
             let result: UIImage?
-            if let fileName, let cover = library.fileURL(fileName + ".cover") {
-                result = UIImage(contentsOfFile: cover.path)
+            if let fileName, let cover = library.fileURL(fileName + ".cover"),
+               let local = UIImage(contentsOfFile: cover.path) {
+                result = local
             } else if let url {
                 result = await ArtworkLoader.image(for: url, pixels: pixels)
             } else {
@@ -336,6 +356,60 @@ struct RecordingArt: View {
             image = result
         }
         .accessibilityHidden(true)
+    }
+}
+
+private struct MusicXMiniPlayerMaterial: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+        } else {
+            content.background(.regularMaterial, in: .rect(cornerRadius: 18))
+        }
+        #else
+        content.background(.regularMaterial, in: .rect(cornerRadius: 18))
+        #endif
+    }
+}
+
+struct MusicXTransportImage: View {
+    @EnvironmentObject private var player: Player
+
+    var body: some View {
+        Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill")
+            .overlay(alignment: .topTrailing) {
+                if player.waitingForPlayback {
+                    ProgressView().controlSize(.mini).tint(.primary).offset(x: 10, y: -5)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+/// One generated fallback identity used in every native artwork surface.
+struct MusicXGeneratedCover: View {
+    let title: String
+
+    var body: some View {
+        let seed = title.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }
+        let color = Color(hue: Double((seed * 73) % 360) / 360, saturation: 0.82, brightness: 0.89)
+        GeometryReader { bounds in
+            let size = min(bounds.size.width, bounds.size.height)
+            ZStack {
+                LinearGradient(colors: [color, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                ForEach(0..<10, id: \.self) { i in
+                    Circle().stroke(.white.opacity(0.34), lineWidth: size * 0.009)
+                        .frame(width: size * (0.45 + CGFloat(i) * 0.068))
+                        .offset(x: size * (seed.isMultiple(of: 2) ? 0.25 : -0.25), y: size * 0.15)
+                }
+                if size >= 64 {
+                    Text(title.uppercased()).font(.system(size: size * 0.15, weight: .black, design: .serif))
+                        .multilineTextAlignment(.center).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.6).padding(size * 0.1)
+                }
+            }.frame(width: bounds.size.width, height: bounds.size.height).clipped()
+        }
     }
 }
 

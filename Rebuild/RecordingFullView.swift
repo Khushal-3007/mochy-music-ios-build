@@ -47,7 +47,7 @@ struct RecordingFullView: View {
                     // Top bar (watermark artwork when hidden, full title + buttons when visible)
                     VStack(spacing: 0) {
                         HStack(alignment: .center, spacing: 14) {
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title)
                                 .frame(width: 48, height: 48)
                                 .clipShape(.rect(cornerRadius: 12))
                                 .scaleEffect(controlsShown ? 1.0 : (28.0 / 48.0), anchor: .topLeading)
@@ -111,14 +111,14 @@ struct RecordingFullView: View {
                                 .buttonStyle(.plain)
 
                                 Button { player.toggle() } label: {
-                                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                                    Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill")
                                         .font(.system(size: 26, weight: .bold))
                                         .foregroundStyle(.white)
                                         .frame(width: 64, height: 64)
                                         .background(.white.opacity(0.16), in: Circle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(player.playing ? "Pause" : "Play")
+                                .accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
 
                                 Button { player.next() } label: {
                                     Image(systemName: "forward.fill")
@@ -237,7 +237,7 @@ struct RecordingFullView: View {
     private func backdrop(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
             Color.black
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
                 .frame(width: width, height: height)
                 .scaleEffect(1.25)
                 .blur(radius: 45)

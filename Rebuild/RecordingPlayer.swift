@@ -22,6 +22,10 @@ struct RecordingPlayer: View {
     @State private var readingLyrics = true
     @State private var sheetDrag: CGFloat = 0
     @State private var scrub: Double?
+    @State private var scrubOccurrence: UUID?
+    @State private var scrubInvalidated = false
+    @GestureState private var draggingSeek = false
+    @State private var removalOccurrence: UUID?
     @State private var heart = false
     let track: Track
     var safeArea: EdgeInsets = EdgeInsets()
@@ -171,6 +175,18 @@ struct RecordingPlayer: View {
             lyrics = Lyrics(updated)
             readingLyrics = false
         }
+        .onChange(of: player.currentOccurrenceID) { _, _ in
+            if draggingSeek { scrubInvalidated = true }
+            scrub = nil
+            scrubOccurrence = nil
+        }
+        .onChange(of: draggingSeek) { _, active in
+            if !active {
+                scrub = nil
+                scrubOccurrence = nil
+                scrubInvalidated = false
+            }
+        }
         .sheet(isPresented: $showingQueue) { queue }
         .sheet(isPresented: $showingTimer) { timer }
     }
@@ -187,7 +203,7 @@ struct RecordingPlayer: View {
     private var playerBackdrop: some View {
         ZStack {
             Color.black
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
             .scaleEffect(1.25).blur(radius: 45).saturation(1.15)
             .overlay {
                 LinearGradient(colors: [.black.opacity(0.10), .black.opacity(0.26), .black.opacity(0.42)],
@@ -210,7 +226,7 @@ struct RecordingPlayer: View {
                                 Circle().strokeBorder(.white.opacity(0.05), lineWidth: 1)
                                     .padding(CGFloat(7 + ring * 4))
                             }
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700, fallbackTitle: track.title)
                                 .frame(width: size * 0.59, height: size * 0.59).clipShape(Circle())
                             Circle().fill(.black).frame(width: 6, height: 6)
                         }
@@ -224,7 +240,7 @@ struct RecordingPlayer: View {
                         .allowsHitTesting(false)
                 }.padding(.leading, 12)
             } else {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1300)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1300, fallbackTitle: track.title)
                     .matchedGeometryEffect(id: "currentCover", in: coverMotion)
                     .frame(width: width, height: height)
                     .clipShape(.rect(bottomLeadingRadius: style == .cover ? 55 : 0, bottomTrailingRadius: style == .cover ? 55 : 0))
@@ -269,20 +285,11 @@ struct RecordingPlayer: View {
 
     private var seekLine: some View {
         VStack(spacing: 3) {
-            if style == .flagship { flagshipSeek } else { Slider(value: Binding(get: { scrub ?? min(player.position, max(1, player.duration)) },
-                                  set: { scrub = $0 }),
-                   in: 0...max(1, player.duration)) { editing in
-                if !editing, let scrub {
-                    player.seek(scrub)
-                    self.scrub = nil
-                }
-            }
-            .accessibilityLabel("Playback position")
-            .tint(.white) }
+            flagshipSeek
             HStack {
                 Text(clock(scrub ?? player.position)).accessibilityIdentifier("rebuild-player-elapsed")
                 Spacer()
-                Text(clock(player.duration))
+                Text(PlaybackDuration.valid(player.duration).map(clock) ?? "—")
             }.font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.72))
         }.padding(.horizontal, 23)
@@ -290,27 +297,42 @@ struct RecordingPlayer: View {
 
     private var flagshipSeek: some View {
         GeometryReader { bar in
-            let duration = max(1, player.duration)
-            let fraction = min(1, max(0, (scrub ?? player.position) / duration))
+            let duration = PlaybackDuration.valid(player.duration)
+            let fraction = duration.map { min(1, max(0, (scrub ?? player.position) / $0)) } ?? 0
             let width = max(1, bar.size.width - 7)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.23)).frame(height: 5)
-                Capsule().fill(.white.opacity(0.73)).frame(width: width * fraction + 4, height: 5)
-                Circle().fill(.white).frame(width: 7, height: 7).offset(x: width * fraction)
+                if duration != nil {
+                    Capsule().fill(.white.opacity(0.73)).frame(width: width * fraction + 4, height: 5)
+                    Circle().fill(.white).frame(width: 7, height: 7).offset(x: width * fraction)
+                } else if player.waitingForPlayback {
+                    ProgressView().tint(.white).scaleEffect(0.65)
+                        .frame(maxWidth: .infinity)
+                }
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            .gesture(DragGesture(minimumDistance: 0).updating($draggingSeek) { _, state, _ in
+                state = true
+            }.onChanged { value in
+                guard !scrubInvalidated, let duration, let occurrence = player.currentOccurrenceID else { return }
+                if scrubOccurrence == nil { scrubOccurrence = occurrence }
+                guard scrubOccurrence == occurrence else { return }
                 scrub = duration * min(1, max(0, value.location.x / width))
             }.onEnded { _ in
-                if let scrub { player.seek(scrub) }
+                if !scrubInvalidated, let scrub, let occurrence = scrubOccurrence, occurrence == player.currentOccurrenceID,
+                   PlaybackDuration.valid(player.duration) != nil { player.seek(scrub) }
                 scrub = nil
+                scrubOccurrence = nil
+                scrubInvalidated = false
             })
         }
-        .frame(height: 22)
+        .frame(height: 44)
         .accessibilityLabel("Playback position")
+        .accessibilityValue(PlaybackDuration.valid(player.duration).map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
         .accessibilityIdentifier("rebuild-flagship-seek")
         .accessibilityAdjustableAction { direction in
+            guard PlaybackDuration.valid(player.duration) != nil else { return }
             switch direction {
             case .increment: player.seek(player.position + 5)
             case .decrement: player.seek(player.position - 5)
@@ -320,12 +342,19 @@ struct RecordingPlayer: View {
     }
 
     private var transport: some View {
-        HStack(spacing: 48) {
-            Button { player.previous() } label: { Image(systemName: "backward.fill") }.accessibilityLabel("Previous track")
-            Button { player.toggle() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill") }
-                .accessibilityLabel(player.playing ? "Pause" : "Play")
-                .accessibilityIdentifier("rebuild-player-transport")
-            Button { player.next() } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Next track")
+        HStack(spacing: 43) {
+            Button { player.previous() } label: {
+                Image(systemName: "backward.fill").frame(minWidth: 44, minHeight: 44)
+            }.accessibilityLabel("Previous track")
+            Button { player.toggle() } label: {
+                MusicXTransportImage().frame(minWidth: 54, minHeight: 54)
+            }
+            .accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
+            .accessibilityValue(player.transportStatus)
+            .accessibilityIdentifier("rebuild-player-transport")
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill").frame(minWidth: 44, minHeight: 44)
+            }.accessibilityLabel("Next track")
         }
         .font(.system(size: 39, weight: .black))
         .buttonStyle(.plain)
@@ -392,18 +421,90 @@ struct RecordingPlayer: View {
     private var queue: some View {
         NavigationStack {
             List {
-                ForEach(Array(player.queue.enumerated()), id: \.offset) { index, item in
-                    Button { player.select(index) } label: {
-                        HStack {
-                            RecordingTrackLabel(track: item)
-                            if player.index == index { Image(systemName: "speaker.wave.2.fill") }
-                        }
-                    }.buttonStyle(.plain)
-                    .swipeActions { Button("Remove", role: .destructive) { player.remove(at: IndexSet(integer: index)) } }
+                Section {
+                    HStack(spacing: 20) {
+                        Button { player.shuffle.toggle() } label: {
+                            Label(player.shuffle ? "Shuffle on" : "Shuffle off", systemImage: "shuffle")
+                                .foregroundStyle(player.shuffle ? Color.indigo : Color.primary)
+                        }.buttonStyle(.borderless)
+                            .accessibilityIdentifier("musicx-queue-shuffle")
+                            .accessibilityAddTraits(player.shuffle ? .isSelected : [])
+                        Spacer(minLength: 12)
+                        Button {
+                            switch player.repeatMode {
+                            case .off: player.repeatMode = .all
+                            case .all: player.repeatMode = .one
+                            case .one: player.repeatMode = .off
+                            }
+                        } label: {
+                            Label("Repeat " + player.repeatMode.rawValue, systemImage: player.repeatMode == .one ? "repeat.1" : "repeat")
+                                .foregroundStyle(player.repeatMode == .off ? Color.primary : Color.indigo)
+                        }.buttonStyle(.borderless).accessibilityIdentifier("musicx-queue-repeat")
+                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }
-            }.navigationTitle("Queue")
-                .toolbar { Button("Done") { showingQueue = false } }
+                let entries = player.queueOccurrences
+                if let current = player.index, let playing = entries.first(where: { $0.index == current }) {
+                    Section("Now playing") {
+                        queueRow(playing, current: true)
+                    }
+                    Section(player.shuffle ? "Queue order · shuffle on" : "Playing next") {
+                        let upcoming = entries.filter { $0.index > current }
+                        if upcoming.isEmpty { Text("No upcoming songs. Add songs from your library.").foregroundStyle(.secondary) }
+                        ForEach(upcoming) { entry in
+                            queueRow(entry, current: false)
+                        }.onMove { offsets, destination in
+                            let start = current + 1
+                            player.move(at: IndexSet(offsets.map { $0 + start }), to: destination + start)
+                        }
+                    }
+                    if current > 0 {
+                        Section("Earlier in queue") {
+                            ForEach(entries.filter { $0.index < current }) { entry in
+                                queueRow(entry, current: false)
+                            }
+                        }
+                    }
+                } else if entries.isEmpty {
+                    ContentUnavailableView("Empty queue", systemImage: "music.note.list")
+                } else {
+                    Section("Queue") {
+                        ForEach(entries) { queueRow($0, current: false) }
+                            .onMove { player.move(at: $0, to: $1) }
+                    }
+                }
+            }
+            .navigationTitle("Queue")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingQueue = false } }
+            }
+            .confirmationDialog("Remove the current song?", isPresented: Binding(
+                get: { removalOccurrence != nil },
+                set: { if !$0 { removalOccurrence = nil } }
+            ), titleVisibility: .visible, presenting: removalOccurrence) { occurrence in
+                Button("Remove current song", role: .destructive) {
+                    player.remove(occurrenceID: occurrence)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("Playback will move to the next available song if this song is still playing.") }
         }.presentationDetents([.medium, .large])
+    }
+
+    private func queueRow(_ entry: Player.QueueOccurrence, current: Bool) -> some View {
+        Button { player.select(occurrenceID: entry.id) } label: {
+            HStack {
+                RecordingTrackLabel(track: entry.track)
+                if current { Image(systemName: "speaker.wave.2.fill") }
+            }
+        }.buttonStyle(.plain)
+        .accessibilityIdentifier("musicx-queue-row-\(entry.index)")
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .swipeActions(allowsFullSwipe: !current) {
+            Button("Remove", role: .destructive) {
+                if player.currentOccurrenceID == entry.id { removalOccurrence = entry.id }
+                else { player.remove(occurrenceID: entry.id) }
+            }
+        }
     }
 
     private var timer: some View {

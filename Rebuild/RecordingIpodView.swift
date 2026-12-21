@@ -112,14 +112,14 @@ struct RecordingIpodView: View {
             // Main content area: 3D tilted cover art + reflection on left, metadata on right
             HStack(spacing: 14) {
                 VStack(spacing: 0) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 480)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 480, fallbackTitle: track.title)
                         .frame(width: 118, height: 118)
                         .clipShape(.rect(cornerRadius: 2))
                         .shadow(color: .black.opacity(0.22), radius: 6, y: 4)
                         .rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
 
                     // Subtle mirror reflection
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title)
                         .frame(width: 118, height: 26)
                         .scaleEffect(y: -1)
                         .clipped()
@@ -278,7 +278,7 @@ struct RecordingIpodView: View {
             .buttonStyle(.plain)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, 10)
-            .accessibilityLabel(player.playing ? "Pause" : "Play")
+            .accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
 
             // Previous (left)
             Button { player.previous() } label: {

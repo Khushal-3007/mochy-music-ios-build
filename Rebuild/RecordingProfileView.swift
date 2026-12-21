@@ -114,7 +114,7 @@ struct RecordingProfile: View {
                                 ForEach(recentTracks.prefix(10)) { track in
                                     Button { player.start(track, in: recentTracks) } label: {
                                         VStack(alignment: .leading, spacing: 6) {
-                                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320)
+                                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
                                                 .frame(width: 118, height: 118)
                                                 .clipShape(.rect(cornerRadius: 14))
                                             Text(track.title)

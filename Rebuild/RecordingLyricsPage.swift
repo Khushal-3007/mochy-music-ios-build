@@ -70,7 +70,7 @@ struct RecordingLyricsPage: View {
     private var header: some View {
         HStack(spacing: 16) {
             Button(action: back) {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 220)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 220, fallbackTitle: track.title)
                     .frame(width: 56, height: 56)
                     .clipShape(.rect(cornerRadius: 10))
                     .matchedGeometryEffect(id: "lyricsHeaderArt", in: cover)
@@ -272,7 +272,7 @@ struct RecordingLyricsPage: View {
         let shape = RoundedRectangle(cornerRadius: 20)
         return Button(action: openQueue) {
             HStack(spacing: 10) {
-                RecordingArt(url: next.artwork, fileName: next.filename, pixels: 160)
+                RecordingArt(url: next.artwork, fileName: next.filename, pixels: 160, fallbackTitle: next.title)
                     .frame(width: 28, height: 28)
                     .clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
@@ -340,9 +340,9 @@ struct RecordingLyricsPage: View {
             }
             .accessibilityLabel("Previous track")
             Button { player.toggle() } label: {
-                Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill")
             }
-            .accessibilityLabel(player.playing ? "Pause" : "Play")
+            .accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
             .accessibilityIdentifier("rebuild-lyrics-transport")
             Button { player.next() } label: {
                 Image(systemName: "forward.fill")

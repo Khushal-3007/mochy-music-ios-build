@@ -77,7 +77,7 @@ struct RecordingBedsideView: View {
         let isLiked = library.data.liked.contains(track.id)
 
         return ZStack(alignment: .bottom) {
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900, fallbackTitle: track.title)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay {
                     LinearGradient(
@@ -143,7 +143,7 @@ struct RecordingBedsideView: View {
                         Image(systemName: "backward.fill").font(.system(size: 20, weight: .semibold))
                     }
                     Button { player.toggle() } label: {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 26, weight: .bold))
+                        Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill").font(.system(size: 26, weight: .bold))
                     }
                     Button { player.next() } label: {
                         Image(systemName: "forward.fill").font(.system(size: 20, weight: .semibold))

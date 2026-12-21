@@ -121,7 +121,7 @@ struct RecordingTurntableView: View {
                     )
 
                 // Center album label
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 800)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 800, fallbackTitle: track.title)
                     .frame(width: artSize, height: artSize)
                     .clipShape(Circle())
                     .overlay { Circle().strokeBorder(.black.opacity(0.45), lineWidth: 1.5) }
@@ -267,7 +267,7 @@ struct RecordingTurntableView: View {
                 library.change { $0.like(track) }
             }
             pillButton("backward.fill", label: "Previous track") { player.previous() }
-            pillButton(player.playing ? "pause.fill" : "play.fill", label: player.playing ? "Pause" : "Play",
+            pillButton(player.wantsPlay ? "pause.fill" : "play.fill", label: player.wantsPlay ? "Pause" : "Play",
                        id: "rebuild-player-transport") { player.toggle() }
             pillButton("forward.fill", label: "Next track") { player.next() }
         }
