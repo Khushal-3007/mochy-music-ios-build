@@ -157,3 +157,86 @@ enum PlaylistCSV {
         }.joined(separator: "\r\n") + "\r\n"
     }
 }
+
+
+// Public playlist metadata exposed by Spotify's share/embed page.
+struct SpotifyPlaylistImport {
+    let name: String
+    let tracks: [Track]
+    let skipped: Int
+
+    static func playlistID(_ input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id: String
+        if text.hasPrefix("spotify:playlist:") {
+            id = String(text.dropFirst("spotify:playlist:".count))
+        } else {
+            guard let url = URL(string: text), url.scheme == "https",
+                  url.host?.lowercased() == "open.spotify.com" else { return nil }
+            let parts = url.pathComponents
+            guard let index = parts.firstIndex(of: "playlist"), parts.indices.contains(index + 1) else { return nil }
+            id = parts[index + 1]
+        }
+        return id.range(of: #"^[A-Za-z0-9]{22}$"#, options: .regularExpression) != nil ? id : nil
+    }
+
+    static func fetch(_ input: String) async throws -> SpotifyPlaylistImport {
+        let id: String
+        if let direct = playlistID(input) {
+            id = direct
+        } else if let short = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  short.scheme == "https", short.host?.lowercased() == "spotify.link" {
+            let (_, result) = try await URLSession.shared.data(from: short)
+            guard let resolved = result.url.flatMap({ playlistID($0.absoluteString) }) else { throw ImportError.invalidLink }
+            id = resolved
+        } else { throw ImportError.invalidLink }
+        let url = URL(string: "https://open.spotify.com/embed/playlist/" + id)!
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 25
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let html = String(data: data, encoding: .utf8) else { throw ImportError.unavailable }
+        return try parse(html, expectedID: id)
+    }
+
+    static func parse(_ html: String, expectedID: String) throws -> SpotifyPlaylistImport {
+        let pattern = #"(?s)<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>(.*?)</script>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+              let range = Range(match.range(at: 1), in: html),
+              let data = String(html[range]).data(using: .utf8),
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let props = root["props"] as? [String: Any],
+              let page = props["pageProps"] as? [String: Any],
+              let state = page["state"] as? [String: Any],
+              let body = state["data"] as? [String: Any],
+              let entity = body["entity"] as? [String: Any],
+              entity["id"] as? String == expectedID,
+              entity["type"] as? String == "playlist",
+              let name = (entity["name"] as? String)?.nonEmpty,
+              let rows = entity["trackList"] as? [[String: Any]] else {
+            throw ImportError.unavailable
+        }
+        let tracks = rows.compactMap { row -> Track? in
+            guard let uri = row["uri"] as? String, uri.hasPrefix("spotify:track:"),
+                  let title = (row["title"] as? String)?.nonEmpty,
+                  let artist = (row["subtitle"] as? String)?.nonEmpty else { return nil }
+            let duration = (row["duration"] as? Double).map { $0 / 1000 }
+            return Track(id: uri, source: .metadata, title: title, artist: artist,
+                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
+        }
+        guard !tracks.isEmpty else { throw ImportError.empty }
+        return SpotifyPlaylistImport(name: name, tracks: tracks, skipped: rows.count - tracks.count)
+    }
+
+    enum ImportError: LocalizedError {
+        case invalidLink, unavailable, empty
+        var errorDescription: String? {
+            switch self {
+            case .invalidLink: return "Paste a Spotify playlist share link or playlist URI."
+            case .unavailable: return "Spotify could not return this public playlist. Check the link and playlist visibility."
+            case .empty: return "No music tracks were available in this playlist."
+            }
+        }
+    }
+}

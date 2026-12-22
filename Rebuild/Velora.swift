@@ -705,6 +705,8 @@ struct VeloraGrid: View {
     @State private var columns = 3
     @State private var reverse = false
     @State private var editingPlaylist: UUID?
+    @State private var spotifyImport = false
+    @State private var importedSpotifyID: UUID?
     let open: (VeloraMix) -> Void
     let manage: () -> Void
 
@@ -764,6 +766,15 @@ struct VeloraGrid: View {
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Manage library")
             }
+            Button {
+                searching = false
+                spotifyImport = true
+            } label: {
+                Label("Import Spotify playlist", systemImage: "square.and.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 44)
+            }.buttonStyle(.plain).foregroundStyle(ink)
             ScrollView {
                 let owned = visible(local)
                 let suggestions = visible(discover)
@@ -800,6 +811,16 @@ struct VeloraGrid: View {
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
         }.padding(.horizontal, 15)
+        .sheet(isPresented: $spotifyImport, onDismiss: {
+            if let id = importedSpotifyID {
+                playlists = true
+                query = ""
+                editingPlaylist = id
+                importedSpotifyID = nil
+            }
+        }) {
+            SpotifyImportSheet { id in importedSpotifyID = id }
+        }
         .navigationDestination(item: $editingPlaylist) { RecordingPlaylistDetail(playlistID: $0) }
         .task(id: albumRevision) {
             let revision = albumRevision

@@ -98,6 +98,20 @@ final class Library: ObservableObject {
         }
     }
 
+    func importSpotifyPlaylist(_ link: String) async throws -> (Playlist, Int) {
+        guard isReadable else { throw CocoaError(.fileReadCorruptFile) }
+        let source = try await SpotifyPlaylistImport.fetch(link)
+        try Task.checkCancellation()
+        let playlist = Playlist(name: source.name, tracks: source.tracks.map(\.id), imported: true)
+        guard change({ store in
+            for track in source.tracks where store.tracks[track.id] == nil {
+                store.tracks[track.id] = track
+            }
+            store.playlists.append(playlist)
+        }) else { throw CocoaError(.fileWriteUnknown) }
+        return (playlist, source.skipped)
+    }
+
     func importDocument(_ url: URL) async throws {
         guard isReadable else { throw CocoaError(.fileReadCorruptFile) }
         let secured = url.startAccessingSecurityScopedResource()

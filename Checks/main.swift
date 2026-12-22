@@ -265,3 +265,14 @@ timer.start(seconds: 45, at: now)
 timer.togglePause(at: now)
 verify(!timer.adjust(seconds: -60, at: now) && timer.phase == .idle,
        "reducing a paused timer below zero cancels it")
+
+let spotifyID = "37i9dQZF1DXcBWIGoYBM5M"
+verify(SpotifyPlaylistImport.playlistID("https://open.spotify.com/playlist/\(spotifyID)?si=abc") == spotifyID, "Spotify share URL")
+verify(SpotifyPlaylistImport.playlistID("spotify:playlist:\(spotifyID)") == spotifyID, "Spotify URI")
+verify(SpotifyPlaylistImport.playlistID("https://example.com/playlist/\(spotifyID)") == nil, "Reject unrelated URL")
+let spotifyHTML = """
+<script id="__NEXT_DATA__">{"props":{"pageProps":{"state":{"data":{"entity":{"id":"\(spotifyID)","type":"playlist","name":"My mix","trackList":[{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000},{"uri":"spotify:episode:def","title":"Episode","subtitle":"Host"},{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000}]}}}}}}</script>
+"""
+let spotifyImport = try! SpotifyPlaylistImport.parse(spotifyHTML, expectedID: spotifyID)
+verify(spotifyImport.name == "My mix" && spotifyImport.tracks.count == 2 && spotifyImport.skipped == 1, "Import Spotify metadata and preserve order")
+verify(spotifyImport.tracks.first?.duration == 123, "Convert Spotify milliseconds")
