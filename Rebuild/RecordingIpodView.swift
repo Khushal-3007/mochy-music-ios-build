@@ -227,7 +227,7 @@ struct RecordingIpodView: View {
                     }
                 }
 
-                Text(remaining.map { "-" + clock($0) } ?? "—")
+                Text(remaining.map { "-" + clock($0) } ?? "â€”")
                     .font(.system(size: 11, weight: .bold).monospacedDigit())
                     .foregroundStyle(Color(white: 0.14))
             }

@@ -131,7 +131,7 @@ struct RecordingCoverView: View {
                         Text(clock(scrub ?? player.position))
                             .offset(y: artHeight * 0.96 + 8)
                         Spacer()
-                        Text(duration.map(clock) ?? "—")
+                        Text(duration.map(clock) ?? "â€”")
                             .offset(y: artHeight * 0.72 + 8)
                     }
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
