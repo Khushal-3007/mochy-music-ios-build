@@ -44,13 +44,13 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
     }
 
     func openLikedSongs() {
-        handoffPending = true
-        if desktopLibrary {
-            readyForLikedImport = false
-            webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
-        } else {
-            checkSession()
-        }
+        // A manual retry always reaches the web library, even if Spotify has
+        // changed its session-cookie name. The website will request login if needed.
+        desktopLibrary = true
+        handoffPending = false
+        readyForLikedImport = false
+        status = "Opening Spotify Liked Songs…"
+        webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
     }
 
     func resumeAfterHandoff() {
