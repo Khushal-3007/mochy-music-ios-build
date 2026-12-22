@@ -196,7 +196,6 @@ struct RecordingStyleSelector: View {
                 .scaleEffect(scale)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .environment(\.accessibilityReduceMotion, true)
         }
         .frame(width: cardWidth, height: cardHeight)
         .clipShape(.rect(cornerRadius: 28))
