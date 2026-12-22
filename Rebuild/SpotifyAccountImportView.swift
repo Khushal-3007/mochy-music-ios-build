@@ -4,22 +4,149 @@ import WebKit
 /// The Spotify website owns the login session. Only playlist metadata is returned
 /// to Swift; request headers never leave the webpage.
 @MainActor
-private final class SpotifyAccountBrowser: ObservableObject {
+private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
+    @Published private(set) var status = "Sign in to your Spotify account"
+    @Published private(set) var readyForLikedImport = false
+    private var desktopLibrary = false
+    private var handoffPending = false
+    private var cookieCheckPending = false
+    private var observer: Task<Void, Never>?
 
-    init() {
+    override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.defaultWebpagePreferences.preferredContentMode = .desktop
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.addUserScript(WKUserScript(
             source: Self.captureScript, injectionTime: .atDocumentStart, forMainFrameOnly: true
         ))
         webView = WKWebView(frame: .zero, configuration: config)
-        openLikedSongs()
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        // Match the Android sign-in entry point. The continue target is a web URL.
+        webView.load(URLRequest(url: SpotifyLoginNavigation.loginURL))
+        observer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard let self, !Task.isCancelled else { return }
+                self.checkSession()
+            }
+        }
+    }
+
+    func stop() {
+        observer?.cancel()
+        observer = nil
+        webView.stopLoading()
     }
 
     func openLikedSongs() {
-        webView.load(URLRequest(url: URL(string: "https://open.spotify.com/collection/tracks")!))
+        handoffPending = true
+        if desktopLibrary {
+            readyForLikedImport = false
+            webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
+        } else {
+            checkSession()
+        }
+    }
+
+    func resumeAfterHandoff() {
+        // Returning from a universal link or verification app must not leave
+        // the in-app web view waiting on an unsupported deep link.
+        if !desktopLibrary { handoffPending = true }
+        checkSession()
+    }
+
+    private func checkSession() {
+        if desktopLibrary, webView.url?.host == "open.spotify.com" {
+            webView.evaluateJavaScript("Boolean(window.musicXSpotifyImportReady && window.musicXSpotifyImportReady())") { [weak self] value, _ in
+                guard let self else { return }
+                self.readyForLikedImport = (value as? Bool) == true
+                if self.readyForLikedImport { self.status = "Liked Songs loaded" }
+            }
+            return
+        }
+        guard !cookieCheckPending else { return }
+        cookieCheckPending = true
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+            guard let self else { return }
+            self.cookieCheckPending = false
+            // Test session presence only. Cookie values never leave WebKit.
+            let signedIn = cookies.contains {
+                ($0.domain == "spotify.com" || $0.domain.hasSuffix(".spotify.com") || $0.domain == ".spotify.com") &&
+                $0.name == "sp_dc" && !$0.value.isEmpty &&
+                ($0.expiresDate.map { $0 > Date() } ?? true)
+            }
+            guard signedIn else { return }
+            guard self.handoffPending || SpotifyLoginNavigation.isPostLogin(self.webView.url) else { return }
+            self.desktopLibrary = true
+            self.handoffPending = false
+            self.readyForLikedImport = false
+            self.status = "Signed in. Loading Liked Songs…"
+            self.webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        guard let url = action.request.url else {
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        if SpotifyLoginNavigation.isAppHandoff(url) {
+            decisionHandler(.cancel, preferences)
+            handoffPending = true
+            status = "Completing sign-in inside Music X…"
+            checkSession()
+            return
+        }
+        guard url.scheme == "https" || url.scheme == "about" else {
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        if url.host == "accounts.spotify.com" && url.path.contains("/login") {
+            desktopLibrary = false
+            readyForLikedImport = false
+            status = "Sign in to your Spotify account"
+        }
+        preferences.preferredContentMode = desktopLibrary && url.host == "open.spotify.com" ? .desktop : .mobile
+        // Reissue tapped Spotify links as browser navigations to keep iOS
+        // universal links from launching the installed Spotify application.
+        if SpotifyLoginNavigation.isSpotifyWebURL(url),
+           (action.navigationType == .linkActivated || action.targetFrame == nil) {
+            decisionHandler(.cancel, preferences)
+            webView.load(action.request)
+            return
+        }
+        decisionHandler(.allow, preferences)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        checkSession()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // External app handoffs can finish as cancelled navigations. Cookies
+        // are still checked and a signed-in session is sent to the web library.
+        if (error as NSError).code != NSURLErrorCancelled {
+            status = "If sign-in finished, tap Liked Songs to continue."
+        }
+        checkSession()
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url {
+            if SpotifyLoginNavigation.isAppHandoff(url) {
+                handoffPending = true
+                checkSession()
+            } else if url.scheme == "https" {
+                webView.load(navigationAction.request)
+            }
+        }
+        return nil
     }
 
     func selectedPlaylist() async throws -> (SpotifyPlaylistImport, Bool) {
@@ -175,6 +302,10 @@ private final class SpotifyAccountBrowser: ObservableObject {
     throw lastError || Error("Could not read playlist.");
   }
   Object.defineProperty(window, "musicXSpotifyImport", {value:importCurrent});
+  Object.defineProperty(window, "musicXSpotifyImportReady", {value:() =>
+    /\/collection\/tracks\/?$/.test(location.pathname) &&
+    [...snapshots.values()].some(s => s.body.operationName === "fetchLibraryTracks" ||
+      /LibraryTracks|LikedSongs/.test(s.body.operationName))});
 })();
 
 """#
@@ -189,8 +320,10 @@ private struct SpotifyBrowserView: UIViewRepresentable {
 struct SpotifyAccountImportView: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var browser = SpotifyAccountBrowser()
     @State private var busy = false
+    @State private var attemptedAutomaticImport = false
     @State private var error: String?
     @State private var result: Playlist?
     @State private var skipped = 0
@@ -200,8 +333,8 @@ struct SpotifyAccountImportView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 8) {
-                Text("Sign in on Spotify's website. Open Liked Songs or one of your playlists, then import it here.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                Text(browser.status)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal)
                 SpotifyBrowserView(webView: browser.webView)
                     .frame(maxHeight: .infinity)
                 if let error { Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal) }
@@ -215,21 +348,7 @@ struct SpotifyAccountImportView: View {
                         Button("Liked Songs") { browser.openLikedSongs() }
                         Button("Reload") { browser.webView.reload() }
                         Spacer()
-                        Button {
-                            busy = true
-                            error = nil
-                            task = Task {
-                                defer { busy = false }
-                                do {
-                                    let (source, liked) = try await browser.selectedPlaylist()
-                                    try Task.checkCancellation()
-                                    let saved = try library.saveSpotifyPlaylist(source, liked: liked)
-                                    result = saved.0
-                                    skipped = saved.1
-                                } catch is CancellationError { }
-                                catch { self.error = error.localizedDescription }
-                            }
-                        } label: {
+                        Button(action: importSelected) {
                             if busy { ProgressView("Importing…") }
                             else { Text("Import playlist") }
                         }.buttonStyle(.borderedProminent)
@@ -248,8 +367,34 @@ struct SpotifyAccountImportView: View {
                 }
             }
         }
-        .onDisappear { task?.cancel() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { browser.resumeAfterHandoff() }
+        }
+        .onChange(of: browser.readyForLikedImport) { _, ready in
+            if ready && !attemptedAutomaticImport && !busy && result == nil {
+                attemptedAutomaticImport = true
+                importSelected()
+            }
+        }
+        .onDisappear { task?.cancel(); browser.stop() }
         .interactiveDismissDisabled(busy)
+    }
+
+    private func importSelected() {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        task = Task {
+            defer { busy = false }
+            do {
+                let (source, liked) = try await browser.selectedPlaylist()
+                try Task.checkCancellation()
+                let saved = try library.saveSpotifyPlaylist(source, liked: liked)
+                result = saved.0
+                skipped = saved.1
+            } catch is CancellationError { }
+            catch { self.error = error.localizedDescription }
+        }
     }
 }
 

@@ -257,3 +257,26 @@ struct SpotifyPlaylistImport {
         }
     }
 }
+
+// Web login routing shared with the account importer.
+enum SpotifyLoginNavigation {
+    static let loginURL = URL(string: "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F")!
+    static let libraryURL = URL(string: "https://open.spotify.com/collection/tracks")!
+
+    static func isSpotifyWebURL(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return host == "spotify.com" || host.hasSuffix(".spotify.com") || host == "spotify.link"
+    }
+
+    static func isAppHandoff(_ url: URL) -> Bool {
+        let scheme = url.scheme?.lowercased()
+        return scheme == "spotify" || scheme == "spotify-auth" || scheme == "itms-apps" || scheme == "itms-appss"
+    }
+
+    static func isPostLogin(_ url: URL?) -> Bool {
+        guard let url, isSpotifyWebURL(url), let host = url.host?.lowercased() else { return false }
+        if host == "challenge.spotify.com" { return false }
+        if host == "accounts.spotify.com" { return url.path == "/status" || url.path.hasSuffix("/status") }
+        return host == "open.spotify.com" || host == "spotify.com"
+    }
+}

@@ -282,3 +282,8 @@ let likedPayload: [String: Any] = ["name": "Liked Songs", "liked": true, "skippe
                ["uri": "spotify:track:def", "title": "Second", "artist": "Artist", "durationMs": 120000]]]
 let likedImport = try! SpotifyPlaylistImport.accountPayload(likedPayload)
 verify(likedImport.name == "Liked Songs" && likedImport.tracks.map(\.id) == ["spotify:track:abc", "spotify:track:def"] && likedImport.skipped == 1, "Authenticated Spotify metadata retains order")
+
+verify(SpotifyLoginNavigation.isAppHandoff(URL(string: "spotify://collection/tracks")!), "Spotify app handoff remains in browser")
+verify(SpotifyLoginNavigation.isPostLogin(URL(string: "https://accounts.spotify.com/status")), "Spotify completed login status")
+verify(!SpotifyLoginNavigation.isPostLogin(URL(string: "https://accounts.spotify.com/login")), "Spotify login remains on sign-in page")
+verify(!SpotifyLoginNavigation.isSpotifyWebURL(URL(string: "https://spotify.com.example.org/")!), "Spotify navigation rejects lookalike host")
