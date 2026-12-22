@@ -271,17 +271,20 @@ verify(SpotifyPlaylistImport.playlistID("https://open.spotify.com/playlist/\(spo
 verify(SpotifyPlaylistImport.playlistID("spotify:playlist:\(spotifyID)") == spotifyID, "Spotify URI")
 verify(SpotifyPlaylistImport.playlistID("https://example.com/playlist/\(spotifyID)") == nil, "Reject unrelated URL")
 let spotifyHTML = """
-<script id="__NEXT_DATA__">{"props":{"pageProps":{"state":{"data":{"entity":{"id":"\(spotifyID)","type":"playlist","name":"My mix","trackList":[{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000},{"uri":"spotify:episode:def","title":"Episode","subtitle":"Host"},{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000}]}}}}}}</script>
+<script id="__NEXT_DATA__">{"props":{"pageProps":{"state":{"data":{"entity":{"id":"\(spotifyID)","type":"playlist","name":"My mix","trackList":[{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000,"coverArt":{"sources":[{"url":"https://i.scdn.co/image/small","width":64},{"url":"https://i.scdn.co/image/large","width":640}]}},{"uri":"spotify:episode:def","title":"Episode","subtitle":"Host"},{"uri":"spotify:track:abc","title":"Track One","subtitle":"Artist","duration":123000}]}}}}}}</script>
 """
 let spotifyImport = try! SpotifyPlaylistImport.parse(spotifyHTML, expectedID: spotifyID)
 verify(spotifyImport.name == "My mix" && spotifyImport.tracks.count == 2 && spotifyImport.skipped == 1, "Import Spotify metadata and preserve order")
 verify(spotifyImport.tracks.first?.duration == 123, "Convert Spotify milliseconds")
+verify(spotifyImport.tracks.first?.artwork?.absoluteString == "https://i.scdn.co/image/large", "Retain Spotify track cover metadata")
 
 let likedPayload: [String: Any] = ["name": "Liked Songs", "liked": true, "skipped": 1,
-    "tracks": [["uri": "spotify:track:abc", "title": "Loved song", "artist": "Artist", "album": "Release", "durationMs": 180000],
+    "tracks": [["uri": "spotify:track:abc", "title": "Loved song", "artist": "Artist", "album": "Release", "durationMs": 180000, "artwork": "https://i.scdn.co/image/album"],
                ["uri": "spotify:track:def", "title": "Second", "artist": "Artist", "durationMs": 120000]]]
 let likedImport = try! SpotifyPlaylistImport.accountPayload(likedPayload)
 verify(likedImport.name == "Liked Songs" && likedImport.tracks.map(\.id) == ["spotify:track:abc", "spotify:track:def"] && likedImport.skipped == 1, "Authenticated Spotify metadata retains order")
+verify(likedImport.tracks.first?.artwork?.absoluteString == "https://i.scdn.co/image/album", "Retain signed-in Spotify cover")
+verify(likedImport.tracks.last?.artwork == nil, "Keep missing artwork unresolved until a real cover is found")
 
 verify(SpotifyLoginNavigation.isAppHandoff(URL(string: "spotify://collection/tracks")!), "Spotify app handoff remains in browser")
 verify(SpotifyLoginNavigation.isPostLogin(URL(string: "https://accounts.spotify.com/status")), "Spotify completed login status")
