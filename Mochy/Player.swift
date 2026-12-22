@@ -26,20 +26,20 @@ final class Player: ObservableObject {
     @Published private(set) var sleepTimer = SleepTimerState()
     @Published var error: String?
     @Published var autoplay = true {
-        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
+        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay"); updateRemoteCommandAvailability() }
     }
     @Published var shuffle = false {
-        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle") }
+        didSet { UserDefaults.standard.set(shuffle, forKey: "shuffle"); updateRemoteCommandAvailability() }
     }
     @Published var repeatMode = RepeatMode.off {
-        didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode") }
+        didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode"); updateRemoteCommandAvailability() }
     }
     static let supportedSpeeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
     @Published var speed: Float = 1 {
         didSet {
             if !Self.supportedSpeeds.contains(speed) { speed = 1 }
             UserDefaults.standard.set(speed, forKey: "playbackSpeed")
-            if wantsPlay && engine.currentItem != nil { engine.rate = speed }
+            if playing && wantsPlay && !interrupted && engine.currentItem != nil { engine.rate = speed }
             updateNowPlaying()
         }
     }
@@ -103,7 +103,10 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.playing = self.engine.timeControlStatus == .playing
-                if self.playing { self.loading = false }
+                if self.playing {
+                    self.loading = false
+                    if self.wantsPlay && !self.interrupted && self.engine.rate != self.speed { self.engine.rate = self.speed }
+                }
                 self.updateNowPlaying()
             }
         }
@@ -115,6 +118,7 @@ final class Player: ObservableObject {
         }
         observeNotices()
         installRemoteCommands()
+        updateNowPlaying()
     }
 
     func start(_ track: Track, in tracks: [Track] = []) {
@@ -314,12 +318,16 @@ final class Player: ObservableObject {
 
     func retryCurrent() {
         guard track != nil else { return }
-        loadCurrent(startAt: position, songTransition: false)
+        loadCurrent(startAt: position, autoPlay: false, songTransition: false)
     }
 
     func resume() {
         guard track != nil else { return }
-        if interrupted || (loading && engine.currentItem == nil) { wantsPlay = true; return }
+        if interrupted || (loading && engine.currentItem == nil) {
+            wantsPlay = true
+            updateRemoteCommandAvailability()
+            return
+        }
         guard let item = engine.currentItem, item.status != .failed else {
             loadCurrent(startAt: position, songTransition: false)
             return
@@ -329,6 +337,7 @@ final class Player: ObservableObject {
             if handledEnd, !advanceAfterRadio { handledEnd = false }
             wantsPlay = true
             engine.playImmediately(atRate: speed)
+            updateRemoteCommandAvailability()
             watchForStartup()
         } catch { pause(); self.error = error.localizedDescription }
     }
@@ -415,6 +424,7 @@ final class Player: ObservableObject {
     }
 
     func checkpoint() {
+        updateRemoteCommandAvailability()
         guard library.isReadable else { return }
         lastCheckpoint = position
         let elapsed = uncommittedListeningTime
@@ -686,6 +696,7 @@ final class Player: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        updateRemoteCommandAvailability()
         guard let track else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
         var fields: [String: Any] = [MPMediaItemPropertyTitle: track.title,
                                      MPMediaItemPropertyArtist: track.artist,
@@ -744,17 +755,82 @@ final class Player: ObservableObject {
         })
     }
 
+    private enum RemoteAction {
+        case play, pause, toggle, next, previous, seek(Double)
+    }
+
+    private var canRemotePlay: Bool { track != nil && !wantsPlay && !interrupted }
+    private var canRemotePause: Bool { track != nil && wantsPlay }
+    private var canRemoteSeek: Bool { track != nil && PlaybackDuration.valid(duration) != nil }
+
+    private var canRemoteNext: Bool {
+        guard let index, let track, !interrupted else { return false }
+        if shuffle && queue.count > 1 {
+            if queue.indices.contains(where: { $0 != index && !shuffledBack.contains($0) }) { return true }
+        } else if queue.indices.contains(index + 1) {
+            return true
+        }
+        return repeatMode == .all || (autoplay && track.source != .local)
+    }
+
+    private func updateRemoteCommandAvailability() {
+        let commands = MPRemoteCommandCenter.shared()
+        commands.playCommand.isEnabled = canRemotePlay
+        commands.pauseCommand.isEnabled = canRemotePause
+        commands.togglePlayPauseCommand.isEnabled = canRemotePause || canRemotePlay
+        commands.nextTrackCommand.isEnabled = canRemoteNext
+        commands.previousTrackCommand.isEnabled = track != nil && !interrupted
+        commands.changePlaybackPositionCommand.isEnabled = canRemoteSeek
+    }
+
+    private func performRemote(_ action: RemoteAction) -> MPRemoteCommandHandlerStatus {
+        guard track != nil else { return .noSuchContent }
+        switch action {
+        case .play:
+            guard canRemotePlay else { return .commandFailed }
+            resume()
+            return wantsPlay ? .success : .commandFailed
+        case .pause:
+            guard canRemotePause else { return .commandFailed }
+            pause()
+        case .toggle:
+            guard canRemotePause || canRemotePlay else { return .commandFailed }
+            let previousIntent = wantsPlay
+            toggle()
+            return wantsPlay != previousIntent ? .success : .commandFailed
+        case .next:
+            guard canRemoteNext else { return .noSuchContent }
+            next()
+        case .previous:
+            guard !interrupted else { return .commandFailed }
+            previous()
+        case .seek(let seconds):
+            guard canRemoteSeek, seconds.isFinite, seconds >= 0, seconds <= duration else { return .commandFailed }
+            seek(seconds)
+        }
+        return .success
+    }
+
+    private nonisolated func performRemoteOnMain(_ action: RemoteAction) -> MPRemoteCommandHandlerStatus {
+        // Remote handlers return a status synchronously, while playback state belongs to MainActor.
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated { performRemote(action) }
+        }
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated { performRemote(action) }
+        }
+    }
+
     private func installRemoteCommands() {
         let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }
-        commands.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }
-        commands.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.next() }; return .success }
-        commands.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.previous() }; return .success }
+        commands.playCommand.addTarget { [weak self] _ in self?.performRemoteOnMain(.play) ?? .noSuchContent }
+        commands.pauseCommand.addTarget { [weak self] _ in self?.performRemoteOnMain(.pause) ?? .noSuchContent }
+        commands.togglePlayPauseCommand.addTarget { [weak self] _ in self?.performRemoteOnMain(.toggle) ?? .noSuchContent }
+        commands.nextTrackCommand.addTarget { [weak self] _ in self?.performRemoteOnMain(.next) ?? .noSuchContent }
+        commands.previousTrackCommand.addTarget { [weak self] _ in self?.performRemoteOnMain(.previous) ?? .noSuchContent }
         commands.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            Task { @MainActor in self?.seek(event.positionTime) }
-            return .success
+            return self?.performRemoteOnMain(.seek(event.positionTime)) ?? .noSuchContent
         }
     }
 }

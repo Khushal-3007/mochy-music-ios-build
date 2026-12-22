@@ -13,9 +13,11 @@ final class MochyUITests: XCTestCase {
         app.buttons["deck-play"].tap()
         let open = app.buttons["Open player"]
         guard open.waitForExistence(timeout: 10) else { XCTFail("Playback unavailable"); return }
-        let title = open.value as? String
         let transport = app.buttons["musicx-mini-transport"]
         if transport.label == "Pause" { transport.tap() }
+        let paused = expectation(for: NSPredicate(format: "label == %@", "Play"), evaluatedWith: transport)
+        wait(for: [paused], timeout: 8)
+        let title = open.value as? String
         capture("Paused before relaunch", app)
         app.terminate()
         app.launch()
@@ -64,9 +66,10 @@ final class MochyUITests: XCTestCase {
         guard line.waitForExistence(timeout: 10) else { XCTFail("Timed lines unavailable"); return }
         capture("Timed lyrics", app)
         line.tap()
-        let elapsed = app.staticTexts["musicx-lyrics-elapsed"]
-        XCTAssertTrue(elapsed.waitForExistence(timeout: 8))
-        XCTAssertEqual(elapsed.label, "0:04")
+        let seek = app.descendants(matching: .any)["musicx-lyrics-seek"].firstMatch
+        XCTAssertTrue(seek.waitForExistence(timeout: 8))
+        let sought = expectation(for: NSPredicate(format: "value BEGINSWITH %@", "0:04"), evaluatedWith: seek)
+        wait(for: [sought], timeout: 8)
         capture("Lyrics tap seeks", app)
         app.buttons["Playback options"].tap()
         let offset = app.staticTexts["musicx-lyric-offset"]

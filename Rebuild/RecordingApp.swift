@@ -189,7 +189,7 @@ struct RecordingShell: View {
             let dismiss = Alert.Button.cancel(Text("OK")) { clearError(notice) }
             if notice.source == .playback, let occurrence = notice.occurrence {
                 return Alert(title: Text("Playback failed"), message: Text(notice.message),
-                             primaryButton: .default(Text("Retry playback")) {
+                             primaryButton: .default(Text("Retry loading")) {
                                  clearError(notice)
                                  if player.currentOccurrenceID == occurrence { player.retryCurrent() }
                              }, secondaryButton: dismiss)
@@ -295,7 +295,7 @@ struct RecordingShell: View {
         switch item {
         case .home:
             VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix)
-        case .deck: VeloraDeck(isActive: tab == .deck && !expanded, back: { select(previousMixTab) })
+        case .deck: VeloraDeck(isActive: { tab == .deck && !expanded }, back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
         case .library: VeloraGrid(open: showMix, manage: { adding = true })

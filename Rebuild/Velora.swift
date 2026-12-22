@@ -379,7 +379,7 @@ struct VeloraDeck: View {
     @GestureState private var gestureActive = false
 
     private enum DragAxis { case horizontal, vertical }
-    let isActive: Bool
+    let isActive: () -> Bool
     let back: () -> Void
     var mix: VeloraMix? { feed.selection ?? feed.picks.first }
     var chosen: Track? { songs.indices.contains(index) ? songs[index] : nil }
@@ -443,11 +443,11 @@ struct VeloraDeck: View {
         .task(id: mix?.id) { await resolve() }
         .onChange(of: player.track?.id) { _, id in
             if let i = songs.firstIndex(where: { $0.id == id }), i != wrapped(Int(goal.rounded())) {
-                if isActive { settle(at: nearestSlot(for: i), playIfActive: false) }
+                if isActive() { settle(at: nearestSlot(for: i), playIfActive: false) }
                 else { resetPosition(to: i) }
             }
         }
-        .onChange(of: isActive) { _, active in
+        .onChange(of: isActive()) { _, active in
             if !active && (settleTask != nil || dragAxis != nil) { reconcilePosition() }
         }
         .onChange(of: gestureActive) { _, active in
@@ -488,7 +488,7 @@ struct VeloraDeck: View {
                         .contentShape(Rectangle())
                         .allowsHitTesting(abs(delta) <= 2.5)
                         .onTapGesture {
-                            guard isActive, dragAxis == nil else { return }
+                            guard isActive(), dragAxis == nil else { return }
                             if abs(Double(slot) - cursor) > 0.15 {
                                 settle(at: Double(slot), playIfActive: true)
                             } else if let chosen {
@@ -585,7 +585,7 @@ struct VeloraDeck: View {
     }
 
     private func updateDrag(_ value: DragGesture.Value) {
-        guard isActive, songs.count > 1 else { return }
+        guard isActive(), songs.count > 1 else { return }
         let dx = -Double(value.translation.width)
         let dy = Double(value.translation.height)
         if dragAxis == nil {
@@ -607,7 +607,7 @@ struct VeloraDeck: View {
 
     private func finishDrag(_ value: DragGesture.Value) {
         defer { dragAxis = nil; previousTime = nil }
-        guard isActive, dragAxis == .horizontal else { return }
+        guard isActive(), dragAxis == .horizontal else { return }
         let elapsed = value.time.timeIntervalSince(previousTime ?? value.time)
         let speed = elapsed > 0.085 ? 0 : max(-6, min(6, velocity))
         let position = dragOrigin - Double(value.translation.width) / 140
@@ -616,7 +616,7 @@ struct VeloraDeck: View {
     }
 
     private func settle(at destination: Double, speed: Double = 0, playIfActive: Bool) {
-        guard isActive, !songs.isEmpty else { return }
+        guard isActive(), !songs.isEmpty else { return }
         cancelMotion()
         let token = motionID
         let expectedMix = mix?.id
@@ -630,7 +630,7 @@ struct VeloraDeck: View {
         }
         settleTask = Task { @MainActor in
             var previous = ProcessInfo.processInfo.systemUptime
-            while !Task.isCancelled && token == motionID && mix?.id == expectedMix {
+            while !Task.isCancelled && token == motionID && isActive() && mix?.id == expectedMix {
                 let now = ProcessInfo.processInfo.systemUptime
                 let dt = min(0.04, now - previous)
                 previous = now
@@ -653,14 +653,14 @@ struct VeloraDeck: View {
     private func finishSettling(playIfActive: Bool, occurrence: UUID?) {
         settleTask = nil
         settledIndex = index
-        if playIfActive, player.currentOccurrenceID == occurrence, player.playing, songs.contains(where: { $0.id == player.track?.id }),
+        if isActive(), playIfActive, player.currentOccurrenceID == occurrence, player.playing, songs.contains(where: { $0.id == player.track?.id }),
            let chosen, chosen.id != player.track?.id {
             player.start(chosen, in: songs)
         }
     }
 
     private func step(_ amount: Int) {
-        guard isActive, songs.count > 1 else { return }
+        guard isActive(), songs.count > 1 else { return }
         settle(at: goal + Double(amount), playIfActive: true)
     }
 

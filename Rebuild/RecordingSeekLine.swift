@@ -68,6 +68,7 @@ struct RecordingSeekLine: View {
             })
         }
         .frame(height: 44)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Playback position")
         .accessibilityValue(PlaybackDuration.valid(player.duration).map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
         .accessibilityIdentifier(barIdentifier)

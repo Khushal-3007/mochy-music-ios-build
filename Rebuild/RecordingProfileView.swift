@@ -34,8 +34,8 @@ struct RecordingProfile: View {
     }
 
     private var listeningUnit: String {
-        if listeningMinutes >= 60 { return "listened" }
-        return listeningMinutes == 1 ? "minute" : "minutes"
+        if listeningMinutes >= 60 { return "total" }
+        return listeningMinutes == 1 ? "minute total" : "min total"
     }
 
     var body: some View {
@@ -98,8 +98,8 @@ struct RecordingProfile: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         statCard(
-                            title: "Listening",
-                            badge: "ALL TIME",
+                            title: "Listening history",
+                            badge: "RECORDED",
                             primaryValue: "\(uniqueSongsCount)",
                             primaryUnit: uniqueSongsCount == 1 ? "song" : "songs",
                             secondaryValue: listeningTime,
