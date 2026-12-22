@@ -12,13 +12,17 @@ struct RecordingTurntableView: View {
     let openOptions: () -> Void
     let openLyrics: () -> Void
     let openStyles: () -> Void
+    let close: () -> Void
 
     @State private var dragProgress: Double?
     @State private var armHeld = false
+    @State private var scrubOccurrence: UUID?
+    @State private var invalidated = false
+    @GestureState private var dragging = false
 
     private var liked: Bool { library.data.liked.contains(track.id) }
     private var progress: Double {
-        let dur = max(1, player.duration)
+        guard let dur = PlaybackDuration.valid(player.duration) else { return 0 }
         return min(1, max(0, (dragProgress ?? player.position) / dur))
     }
 
@@ -29,10 +33,26 @@ struct RecordingTurntableView: View {
                 // Top: Spinning vinyl record + interactive tonearm
                 ZStack(alignment: .topLeading) {
                     vinylDisc(width: w)
+                        .background(Color.clear.contentShape(Rectangle()).onLongPressGesture { openStyles() })
                     tonearm(width: w)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .onLongPressGesture { openStyles() }
+
+                HStack {
+                    Button(action: openStyles) {
+                        Image(systemName: "square.stack").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Styles")
+                    Button(action: close) {
+                        Image(systemName: "chevron.down").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Close player")
+                    Spacer()
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.top, safeArea.top + 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 // Bottom: 4 stacked pills + chevron/title row + bottom lyrics card
                 VStack(spacing: 0) {
@@ -85,6 +105,20 @@ struct RecordingTurntableView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityIdentifier("rebuild-turntable-page")
+        .onChange(of: player.currentOccurrenceID) { _, _ in
+            if dragging { invalidated = true }
+            dragProgress = nil
+            scrubOccurrence = nil
+            armHeld = false
+        }
+        .onChange(of: dragging) { _, active in
+            if !active {
+                dragProgress = nil
+                scrubOccurrence = nil
+                armHeld = false
+                invalidated = false
+            }
+        }
     }
 
     // MARK: Vinyl Disc (DiscCover.kt TURNTABLE: diameter = 1.406w, centerX = 0.162w, centerY = 0.703w, art = 0.526)
@@ -239,31 +273,54 @@ struct RecordingTurntableView: View {
             .shadow(color: .black.opacity(armHeld ? 0.45 : 0.65), radius: armHeld ? 14 : 7, x: 4, y: 6)
             .allowsHitTesting(false)
         }
-        .contentShape(Rectangle())
+        .contentShape(Path { path in
+            path.move(to: CGPoint(x: pivotX, y: pivotY))
+            let angle = currentDeg * .pi / 180
+            path.addLine(to: CGPoint(x: pivotX + (armLen + headLen) * cos(angle),
+                                     y: pivotY + (armLen + headLen) * sin(angle)))
+        }.strokedPath(StrokeStyle(lineWidth: 44, lineCap: .round)))
         .gesture(
             DragGesture(minimumDistance: 8)
+                .updating($dragging) { _, state, _ in state = true }
                 .onChanged { value in
+                    guard !invalidated, let duration = PlaybackDuration.valid(player.duration),
+                          let occurrence = player.currentOccurrenceID else { return }
+                    if scrubOccurrence == nil { scrubOccurrence = occurrence }
+                    guard scrubOccurrence == occurrence else { return }
                     armHeld = true
                     let dx = value.location.x - pivotX
                     let dy = value.location.y - pivotY
                     let touchDeg = atan2(dy, dx) * 180 / .pi
                     let span = endDeg - startDeg
                     let frac = span != 0 ? min(1, max(0, (touchDeg - startDeg) / span)) : 0
-                    dragProgress = frac * max(1, player.duration)
+                    dragProgress = frac * duration
                 }
                 .onEnded { _ in
-                    if let target = dragProgress { player.seek(target) }
+                    if !invalidated, let target = dragProgress, let occurrence = scrubOccurrence,
+                       occurrence == player.currentOccurrenceID, PlaybackDuration.valid(player.duration) != nil { player.seek(target) }
                     dragProgress = nil
+                    scrubOccurrence = nil
                     armHeld = false
                 }
         )
+        .accessibilityLabel("Playback position")
+        .accessibilityIdentifier("rebuild-turntable-seek")
+        .accessibilityValue(PlaybackDuration.valid(player.duration).map { _ in "\(Int(progress * 100)) percent" } ?? "Duration unavailable")
+        .accessibilityAdjustableAction { direction in
+            guard PlaybackDuration.valid(player.duration) != nil else { return }
+            switch direction {
+            case .increment: player.seek(player.position + 5)
+            case .decrement: player.seek(player.position - 5)
+            @unknown default: break
+            }
+        }
     }
 
     // MARK: 4 Stacked Pills (TurntableControls.kt: 59x42, 11pt gap, white 0.08)
 
     private var pills: some View {
         VStack(spacing: 11) {
-            pillButton(liked ? "heart.fill" : "heart", label: "Like") {
+            pillButton(liked ? "heart.fill" : "heart", label: liked ? "Unlike" : "Like") {
                 library.change { $0.like(track) }
             }
             pillButton("backward.fill", label: "Previous track") { player.previous() }

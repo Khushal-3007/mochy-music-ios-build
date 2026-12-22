@@ -9,7 +9,7 @@ struct RecordingBedsideView: View {
     let openStyles: () -> Void
     let openLyrics: () -> Void
 
-    @State private var scrub: Double?
+    let close: () -> Void
 
     var body: some View {
         GeometryReader { proxy in
@@ -21,7 +21,7 @@ struct RecordingBedsideView: View {
             let edgeEnd = max(24, safeArea.bottom + 12)
 
             ZStack {
-                Color.black
+                Color.black.onLongPressGesture { openStyles() }
 
                 HStack(spacing: 24) {
                     // Left half: Giant stacked digital clock + day/date
@@ -50,6 +50,7 @@ struct RecordingBedsideView: View {
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: landscapeWidth * 0.42)
+                        .onLongPressGesture { openStyles() }
                     }
 
                     // Right half: Ambient artwork card with controls
@@ -65,15 +66,11 @@ struct RecordingBedsideView: View {
             }
         }
         .ignoresSafeArea()
-        .onLongPressGesture { openStyles() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rebuild-bedside-page")
     }
 
     private var bedsideCard: some View {
-        let duration = max(player.duration, track.duration ?? 0, 1)
-        let current = scrub ?? player.position
-        let progress = min(max(current / duration, 0), 1)
         let isLiked = library.data.liked.contains(track.id)
 
         return ZStack(alignment: .bottom) {
@@ -86,6 +83,14 @@ struct RecordingBedsideView: View {
                         endPoint: .bottom
                     )
                 }
+
+            HStack(spacing: 6) {
+                topButton("square.stack", label: "Styles", action: openStyles)
+                topButton("text.alignleft", label: "Lyrics", action: openLyrics)
+                topButton("xmark", label: "Close player", action: close)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(10)
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 10) {
@@ -108,46 +113,23 @@ struct RecordingBedsideView: View {
                             .background(.white.opacity(0.14), in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(isLiked ? "Unlike" : "Like")
                 }
 
-                VStack(spacing: 4) {
-                    GeometryReader { bar in
-                        let barWidth = max(1, bar.size.width)
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.25)).frame(height: 4)
-                            Capsule().fill(.white).frame(width: barWidth * progress, height: 4)
-                        }
-                        .frame(height: 16)
-                        .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                            scrub = min(max(value.location.x / barWidth, 0), 1) * duration
-                        }.onEnded { value in
-                            let fraction = min(max(value.location.x / barWidth, 0), 1)
-                            scrub = nil
-                            player.seek(fraction * duration)
-                        })
-                    }
-                    .frame(height: 16)
-
-                    HStack {
-                        Text(clock(current))
-                        Spacer()
-                        Text(clock(duration))
-                    }
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.70))
-                }
+                RecordingSeekLine(barIdentifier: "rebuild-bedside-seek",
+                                  elapsedIdentifier: "rebuild-bedside-elapsed",
+                                  spacing: 4)
 
                 HStack(spacing: 36) {
                     Button { player.previous() } label: {
-                        Image(systemName: "backward.fill").font(.system(size: 20, weight: .semibold))
-                    }
+                        Image(systemName: "backward.fill").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
+                    }.accessibilityLabel("Previous track").accessibilityIdentifier("rebuild-bedside-previous")
                     Button { player.toggle() } label: {
-                        Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill").font(.system(size: 26, weight: .bold))
-                    }
+                        Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill").font(.system(size: 26, weight: .bold)).frame(width: 44, height: 44)
+                    }.accessibilityLabel(player.wantsPlay ? "Pause" : "Play")
                     Button { player.next() } label: {
-                        Image(systemName: "forward.fill").font(.system(size: 20, weight: .semibold))
-                    }
+                        Image(systemName: "forward.fill").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
+                    }.accessibilityLabel("Next track")
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -160,12 +142,19 @@ struct RecordingBedsideView: View {
             RoundedRectangle(cornerRadius: 24)
                 .strokeBorder(.white.opacity(0.14), lineWidth: 1)
         }
-        .onTapGesture { openLyrics() }
     }
 
-    private func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0, seconds < Double(Int32.max) else { return "0:00" }
-        let value = Int(seconds)
-        return String(format: "%d:%02d", value / 60, value % 60)
+    private func topButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(.black.opacity(0.40), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

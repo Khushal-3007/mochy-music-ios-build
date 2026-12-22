@@ -9,13 +9,6 @@ enum RecordingPlayerStyle: String, CaseIterable, Identifiable {
     case cover = "Cover"
 
     var id: String { rawValue }
-
-    var isEditable: Bool {
-        switch self {
-        case .flagship, .cover: false
-        case .turntable, .fullView, .ipod, .bedside: true
-        }
-    }
 }
 
 struct RecordingStyleSelector: View {
@@ -27,7 +20,7 @@ struct RecordingStyleSelector: View {
     let onClose: () -> Void
 
     @State private var focusedStyle: RecordingPlayerStyle?
-    @State private var showEditNotice = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         track: Track,
@@ -72,21 +65,26 @@ struct RecordingStyleSelector: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 14) {
                             ForEach(RecordingPlayerStyle.allCases) { item in
-                                previewCard(
-                                    for: item,
-                                    fullWidth: width,
-                                    fullHeight: height,
-                                    cardWidth: cardWidth,
-                                    cardHeight: cardHeight,
-                                    scale: cardScale
-                                )
-                                .id(item)
-                                .accessibilityIdentifier("rebuild-style-card-" + item.rawValue)
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) {
                                         focusedStyle = item
                                     }
+                                } label: {
+                                    previewCard(
+                                        for: item,
+                                        fullWidth: width,
+                                        fullHeight: height,
+                                        cardWidth: cardWidth,
+                                        cardHeight: cardHeight,
+                                        scale: cardScale
+                                    )
                                 }
+                                .buttonStyle(.plain)
+                                .id(item)
+                                .accessibilityLabel(item.rawValue)
+                                .accessibilityValue(item == currentStyle ? "Applied" : "")
+                                .accessibilityAddTraits(item == activeStyle ? .isSelected : [])
+                                .accessibilityIdentifier("rebuild-style-card-" + item.rawValue)
                             }
                         }
                         .scrollTargetLayout()
@@ -97,10 +95,10 @@ struct RecordingStyleSelector: View {
                     .frame(height: cardHeight)
 
                     pageDots
-                        .padding(.top, 18)
+                        .padding(.top, 2)
 
                     actionButtons
-                        .padding(.top, 18)
+                        .padding(.top, 6)
                         .padding(.horizontal, 30)
                         .padding(.bottom, max(16, safeArea.bottom + 8))
                 }
@@ -109,11 +107,7 @@ struct RecordingStyleSelector: View {
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rebuild-styles-selector")
-        .alert("Style customization", isPresented: $showEditNotice) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("\(activeStyle.rawValue) customization options will follow in its dedicated screen.")
-        }
+
     }
 
     private var header: some View {
@@ -125,6 +119,8 @@ struct RecordingStyleSelector: View {
                         .foregroundStyle(.white)
                         .frame(width: 30, height: 30)
                         .background(.white.opacity(0.12), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close styles")
@@ -142,24 +138,27 @@ struct RecordingStyleSelector: View {
                     .accessibilityIdentifier("rebuild-style-active")
             }
         }
-        .frame(height: 40)
+        .frame(height: 44)
     }
 
     private var pageDots: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             ForEach(RecordingPlayerStyle.allCases) { item in
                 Button {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) {
                         focusedStyle = item
                     }
                 } label: {
                     Circle()
                         .fill(.white.opacity(item == activeStyle ? 1.0 : 0.32))
                         .frame(width: 5, height: 5)
-                        .padding(4)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(item.rawValue)
+                .accessibilityValue(item == currentStyle ? "Applied" : "")
+                .accessibilityAddTraits(item == activeStyle ? .isSelected : [])
                 .accessibilityIdentifier("rebuild-style-dot-" + item.rawValue)
             }
         }
@@ -168,26 +167,13 @@ struct RecordingStyleSelector: View {
     private var actionButtons: some View {
         HStack(spacing: 8) {
             Button {
-                if activeStyle.isEditable { showEditNotice = true }
-            } label: {
-                Text("Edit")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white.opacity(activeStyle.isEditable ? 1.0 : 0.35))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 40)
-                    .background(.white.opacity(activeStyle.isEditable ? 0.15 : 0.06), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!activeStyle.isEditable)
-
-            Button {
                 onSelect(activeStyle)
             } label: {
                 Text("Set")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 40)
+                    .frame(height: 44)
                     .background(.white.opacity(0.15), in: Capsule())
             }
             .buttonStyle(.plain)
@@ -209,6 +195,8 @@ struct RecordingStyleSelector: View {
                 .frame(width: fullWidth, height: fullHeight)
                 .scaleEffect(scale)
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .environment(\.accessibilityReduceMotion, true)
         }
         .frame(width: cardWidth, height: cardHeight)
         .clipShape(.rect(cornerRadius: 28))
@@ -216,8 +204,7 @@ struct RecordingStyleSelector: View {
             RoundedRectangle(cornerRadius: 28)
                 .strokeBorder(.white.opacity(0.16), lineWidth: 1)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(style.rawValue)
+
     }
 
     @ViewBuilder
@@ -234,7 +221,8 @@ struct RecordingStyleSelector: View {
                     safeArea: safeArea,
                     openOptions: {},
                     openLyrics: {},
-                    openStyles: {}
+                    openStyles: {},
+                    close: {}
                 )
             }
         case .cover:
@@ -270,7 +258,8 @@ struct RecordingStyleSelector: View {
                 track: track,
                 safeArea: safeArea,
                 openStyles: {},
-                openLyrics: {}
+                openLyrics: {},
+                close: {}
             )
         }
     }

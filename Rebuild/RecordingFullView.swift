@@ -13,7 +13,6 @@ struct RecordingFullView: View {
     let close: () -> Void
 
     @State private var controlsShown = true
-    @State private var scrub: Double?
 
     var body: some View {
         GeometryReader { proxy in
@@ -29,14 +28,18 @@ struct RecordingFullView: View {
 
                 ZStack {
                     backdrop(width: landscapeWidth, height: landscapeHeight)
+                        .contentShape(Rectangle())
+                        .onTapGesture { toggleControls() }
+                        .accessibilityHidden(true)
 
                     if !controlsShown {
-                        Text("No video for this song. The lyrics still play here.")
+                        Button("Show playback controls") { toggleControls() }
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.75))
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .padding(.top, 40)
+                            .accessibilityIdentifier("rebuild-fullview-show-controls")
                             .transition(.opacity)
                     }
 
@@ -65,18 +68,31 @@ struct RecordingFullView: View {
                                         .lineLimit(1)
                                 }
                                 .onTapGesture { openOptions() }
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityLabel("Playback options")
                             }
 
                             Spacer(minLength: 16)
 
                             if controlsShown {
                                 HStack(spacing: 10) {
+                                    Button(action: toggleControls) {
+                                        Image(systemName: "eye.slash")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Hide playback controls")
+                                    .accessibilityIdentifier("rebuild-fullview-hide-controls")
                                     Button(action: openStyles) {
                                         Image(systemName: "arrow.down.right.and.arrow.up.left")
                                             .font(.system(size: 12, weight: .semibold))
                                             .foregroundStyle(.white)
                                             .frame(width: 30, height: 30)
                                             .background(.white.opacity(0.14), in: Circle())
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Styles")
@@ -87,6 +103,8 @@ struct RecordingFullView: View {
                                             .foregroundStyle(.white)
                                             .frame(width: 30, height: 30)
                                             .background(.white.opacity(0.14), in: Circle())
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Close player")
@@ -109,6 +127,7 @@ struct RecordingFullView: View {
                                         .frame(width: 44, height: 44)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Previous track")
 
                                 Button { player.toggle() } label: {
                                     Image(systemName: player.wantsPlay ? "pause.fill" : "play.fill")
@@ -127,6 +146,7 @@ struct RecordingFullView: View {
                                         .frame(width: 44, height: 44)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("Next track")
                             }
                         }
 
@@ -148,46 +168,9 @@ struct RecordingFullView: View {
                                     .accessibilityLabel("Lyrics")
                                 }
 
-                                let duration = max(player.duration, track.duration ?? 0, 1)
-                                let current = scrub ?? player.position
-                                let progress = min(max(current / duration, 0), 1)
-
-                                VStack(spacing: 5) {
-                                    GeometryReader { bar in
-                                        let barWidth = max(1, bar.size.width)
-                                        ZStack(alignment: .leading) {
-                                            Capsule()
-                                                .fill(.white.opacity(0.28))
-                                                .frame(height: 5)
-                                            Capsule()
-                                                .fill(.white)
-                                                .frame(width: barWidth * progress, height: 5)
-                                            Circle()
-                                                .fill(.white)
-                                                .frame(width: 10, height: 10)
-                                                .offset(x: max(0, min(barWidth - 10, barWidth * progress - 5)))
-                                        }
-                                        .frame(height: 22)
-                                        .contentShape(Rectangle())
-                                        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                                            let fraction = min(max(value.location.x / barWidth, 0), 1)
-                                            scrub = fraction * duration
-                                        }.onEnded { value in
-                                            let fraction = min(max(value.location.x / barWidth, 0), 1)
-                                            scrub = nil
-                                            player.seek(fraction * duration)
-                                        })
-                                    }
-                                    .frame(height: 22)
-
-                                    HStack {
-                                        Text(clock(current))
-                                        Spacer()
-                                        Text(clock(duration))
-                                    }
-                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(0.82))
-                                }
+                                RecordingSeekLine(barIdentifier: "rebuild-fullview-seek",
+                                                  elapsedIdentifier: "rebuild-fullview-elapsed",
+                                                  spacing: 5)
                             }
                             .padding(.leading, edgeStart)
                             .padding(.trailing, edgeEnd)
@@ -203,6 +186,7 @@ struct RecordingFullView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                             .padding(.leading, edgeStart - 8)
                             .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
 
                     // Top-left 3 status dots when controls are hidden
@@ -219,12 +203,6 @@ struct RecordingFullView: View {
                     }
                 }
                 .frame(width: landscapeWidth, height: landscapeHeight)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                        controlsShown.toggle()
-                    }
-                }
                 .rotationEffect(.degrees(90))
                 .frame(width: portraitWidth, height: portraitHeight)
             }
@@ -253,9 +231,9 @@ struct RecordingFullView: View {
         .clipped()
     }
 
-    private func clock(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0, seconds < Double(Int32.max) else { return "0:00" }
-        let value = Int(seconds)
-        return String(format: "%d:%02d", value / 60, value % 60)
+    private func toggleControls() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            controlsShown.toggle()
+        }
     }
 }

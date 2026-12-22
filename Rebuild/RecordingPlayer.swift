@@ -70,7 +70,8 @@ struct RecordingPlayer: View {
                             track: track,
                             safeArea: safeArea,
                             openStyles: { showingStyles = true },
-                            openLyrics: { toLyrics(true) }
+                            openLyrics: { toLyrics(true) },
+                            close: close
                         )
                         .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
                     } else if coverReview || style == .cover {
@@ -90,7 +91,8 @@ struct RecordingPlayer: View {
                             safeArea: safeArea,
                             openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
-                            openStyles: { showingStyles = true }
+                            openStyles: { showingStyles = true },
+                            close: close
                         )
                         .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
                     } else {
@@ -151,7 +153,7 @@ struct RecordingPlayer: View {
             .clipShape(.rect(cornerRadius: sheetDrag > 0 ? 28 : 0))
             .offset(y: max(0, sheetDrag))
             .simultaneousGesture(DragGesture(minimumDistance: 32).onChanged { value in
-                if !showingLyrics, value.startLocation.y <= 100, value.translation.height > 0,
+                if !showingLyrics, !showingStyles, !showingOptions, style == .flagship, value.startLocation.y <= 100, value.translation.height > 0,
                    abs(value.translation.height) > abs(value.translation.width) { sheetDrag = value.translation.height }
             }.onEnded { value in
                 if sheetDrag > 100 || (sheetDrag > 30 && value.predictedEndTranslation.height > 180) { close() }
@@ -471,14 +473,17 @@ struct RecordingPlayer: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in Text("Playback will move to the next available song if this song is still playing.") }
-        }.presentationDetents([.medium, .large])
+        }.presentationDetents([.large])
     }
 
     private func queueRow(_ entry: Player.QueueOccurrence, current: Bool) -> some View {
         Button { player.select(occurrenceID: entry.id) } label: {
             HStack {
                 RecordingTrackLabel(track: entry.track)
-                if current { Image(systemName: "speaker.wave.2.fill") }
+                if current {
+                    Image(systemName: player.playing ? "speaker.wave.2.fill" : "pause.circle.fill")
+                        .accessibilityLabel(player.playing ? "Playing" : "Paused")
+                }
             }
         }.buttonStyle(.plain)
         .accessibilityIdentifier("musicx-queue-row-\(entry.index)")

@@ -11,6 +11,9 @@ struct RecordingIpodView: View {
 
     @State private var scrub: Double?
     @State private var lastWheelAngle: Double?
+    @State private var scrubOccurrence: UUID?
+    @State private var invalidated = false
+    @GestureState private var dragging = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -34,7 +37,7 @@ struct RecordingIpodView: View {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Color(white: 0.25))
-                            .frame(width: 44, height: 30)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .padding(.top, max(16, safeArea.top + 8))
@@ -54,13 +57,23 @@ struct RecordingIpodView: View {
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rebuild-ipod-page")
+        .onChange(of: player.currentOccurrenceID) { _, _ in
+            if dragging { invalidated = true }
+            resetScrub()
+        }
+        .onChange(of: dragging) { _, active in
+            if !active {
+                resetScrub()
+                invalidated = false
+            }
+        }
     }
 
     private func ipodScreen(width: CGFloat) -> some View {
-        let duration = max(player.duration, track.duration ?? 0, 1)
+        let duration = PlaybackDuration.valid(player.duration)
         let current = scrub ?? player.position
-        let progress = min(max(current / duration, 0), 1)
-        let remaining = max(0, duration - current)
+        let progress = duration.map { min(max(current / $0, 0), 1) } ?? 0
+        let remaining = duration.map { max(0, $0 - current) }
 
         return VStack(spacing: 0) {
             // Classic iPod top status bar
@@ -187,22 +200,34 @@ struct RecordingIpodView: View {
                                     endPoint: .bottom
                                 )
                             )
-                            .frame(width: max(8, barWidth * progress), height: 11)
+                            .frame(width: barWidth * progress, height: 11)
                     }
-                    .frame(height: 22)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    .gesture(DragGesture(minimumDistance: 0).updating($dragging) { _, state, _ in
+                        state = true
+                    }.onChanged { value in
+                        guard let duration, beginScrub() else { return }
                         let fraction = min(max(value.location.x / barWidth, 0), 1)
                         scrub = fraction * duration
-                    }.onEnded { value in
-                        let fraction = min(max(value.location.x / barWidth, 0), 1)
-                        scrub = nil
-                        player.seek(fraction * duration)
+                    }.onEnded { _ in
+                        commitScrub()
                     })
                 }
-                .frame(height: 22)
+                .frame(height: 44)
+                .accessibilityLabel("Playback position")
+                .accessibilityIdentifier("rebuild-ipod-seek")
+                .accessibilityValue(duration.map { clock(current) + " of " + clock($0) } ?? "Duration unavailable")
+                .accessibilityAdjustableAction { direction in
+                    guard duration != nil else { return }
+                    switch direction {
+                    case .increment: player.seek(player.position + 5)
+                    case .decrement: player.seek(player.position - 5)
+                    @unknown default: break
+                    }
+                }
 
-                Text("-" + clock(remaining))
+                Text(remaining.map { "-" + clock($0) } ?? "—")
                     .font(.system(size: 11, weight: .bold).monospacedDigit())
                     .foregroundStyle(Color(white: 0.14))
             }
@@ -229,14 +254,19 @@ struct RecordingIpodView: View {
                     Circle().strokeBorder(Color(white: 0.84), lineWidth: 1)
                 }
                 .gesture(
-                    DragGesture(minimumDistance: 12).onChanged { value in
+                    DragGesture(minimumDistance: 12).updating($dragging) { _, state, _ in
+                        state = true
+                    }.onChanged { value in
+                        guard let duration = PlaybackDuration.valid(player.duration), beginScrub() else { return }
                         let center = CGPoint(x: size / 2, y: size / 2)
                         let dx = value.location.x - center.x
                         let dy = value.location.y - center.y
                         let radius = hypot(dx, dy)
-                        guard radius >= size * 0.18 else { return }
+                        guard radius >= size * 0.18 else {
+                            lastWheelAngle = nil
+                            return
+                        }
                         let angle = atan2(dy, dx)
-                        let duration = max(player.duration, track.duration ?? 0, 1)
                         if let prev = lastWheelAngle {
                             var delta = angle - prev
                             if delta > .pi { delta -= 2 * .pi }
@@ -246,9 +276,7 @@ struct RecordingIpodView: View {
                         }
                         lastWheelAngle = angle
                     }.onEnded { _ in
-                        if let scrub { player.seek(scrub) }
-                        scrub = nil
-                        lastWheelAngle = nil
+                        commitScrub()
                     }
                 )
 
@@ -290,6 +318,7 @@ struct RecordingIpodView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 12)
+            .accessibilityLabel("Previous track")
 
             // Next (right)
             Button { player.next() } label: {
@@ -301,6 +330,7 @@ struct RecordingIpodView: View {
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 12)
+            .accessibilityLabel("Next track")
 
             // Center select button (opens lyrics)
             Button(action: openLyrics) {
@@ -321,6 +351,26 @@ struct RecordingIpodView: View {
             .accessibilityLabel("Lyrics")
         }
         .frame(width: size, height: size)
+    }
+
+    private func beginScrub() -> Bool {
+        guard !invalidated, let occurrence = player.currentOccurrenceID else { return false }
+        if scrubOccurrence == nil { scrubOccurrence = occurrence }
+        return scrubOccurrence == occurrence
+    }
+
+    private func commitScrub() {
+        if !invalidated, let scrub, let occurrence = scrubOccurrence,
+           occurrence == player.currentOccurrenceID, PlaybackDuration.valid(player.duration) != nil {
+            player.seek(scrub)
+        }
+        resetScrub()
+    }
+
+    private func resetScrub() {
+        scrub = nil
+        scrubOccurrence = nil
+        lastWheelAngle = nil
     }
 
     private func clock(_ seconds: Double) -> String {

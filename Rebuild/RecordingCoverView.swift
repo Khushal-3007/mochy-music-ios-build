@@ -26,7 +26,7 @@ private struct CoverProgressCurve: Shape {
         var path = Path()
         let steps = 48
         let clamped = min(max(progress, 0), 1)
-        let maxStep = max(1, Int(Double(steps) * clamped))
+        let maxStep = Int(Double(steps) * clamped)
 
         for step in 0...maxStep {
             let t = Double(step) / Double(steps)
@@ -52,13 +52,18 @@ struct RecordingCoverView: View {
     let openLyrics: () -> Void
     let close: () -> Void
 
+    @State private var scrub: Double?
+    @State private var scrubOccurrence: UUID?
+    @GestureState private var seeking = false
+    @State private var invalidated = false
+
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let height = proxy.size.height
             let artHeight = height * 0.57
-            let duration = max(player.duration, track.duration ?? 0, 1)
-            let progress = min(max(player.position / duration, 0), 1)
+            let duration = PlaybackDuration.valid(player.duration)
+            let progress = duration.map { min(max((scrub ?? player.position) / $0, 0), 1) } ?? 0
             let isLiked = library.data.liked.contains(track.id)
 
             ZStack(alignment: .top) {
@@ -91,18 +96,48 @@ struct RecordingCoverView: View {
                     CoverProgressCurve(progress: progress)
                         .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .frame(width: width, height: artHeight)
+                        .allowsHitTesting(false)
+
+                    CoverProgressCurve(progress: 1)
+                        .stroke(.clear, style: StrokeStyle(lineWidth: 44))
+                        .contentShape(CoverProgressCurve(progress: 1).path(in: CGRect(x: 0, y: 0, width: width, height: artHeight)).strokedPath(StrokeStyle(lineWidth: 44)))
+                        .frame(width: width, height: artHeight)
+                        .gesture(DragGesture(minimumDistance: 0).updating($seeking) { _, state, _ in
+                            state = true
+                        }.onChanged { value in
+                            guard !invalidated, let duration, let occurrence = player.currentOccurrenceID else { return }
+                            if scrubOccurrence == nil { scrubOccurrence = occurrence }
+                            guard scrubOccurrence == occurrence else { return }
+                            scrub = duration * min(max(value.location.x / max(width, 1), 0), 1)
+                        }.onEnded { _ in
+                            if !invalidated, let scrub, let occurrence = scrubOccurrence, occurrence == player.currentOccurrenceID { player.seek(scrub) }
+                            scrub = nil
+                            scrubOccurrence = nil
+                        })
+                        .accessibilityLabel("Playback position")
+                        .accessibilityValue(duration.map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
+                        .accessibilityIdentifier("rebuild-cover-seek")
+                        .accessibilityAdjustableAction { direction in
+                            guard duration != nil else { return }
+                            switch direction {
+                            case .increment: player.seek(player.position + 5)
+                            case .decrement: player.seek(player.position - 5)
+                            @unknown default: break
+                            }
+                        }
 
                     // Time labels at left and right ends of the curve
                     HStack {
-                        Text(clock(player.position))
+                        Text(clock(scrub ?? player.position))
                             .offset(y: artHeight * 0.96 + 8)
                         Spacer()
-                        Text(clock(duration))
+                        Text(duration.map(clock) ?? "—")
                             .offset(y: artHeight * 0.72 + 8)
                     }
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 18)
+                    .allowsHitTesting(false)
 
                     // Top grabber & close chevron
                     VStack(spacing: 10) {
@@ -111,6 +146,8 @@ struct RecordingCoverView: View {
                             .frame(width: 72, height: 4)
                             .padding(.top, safeArea.top + 6)
                         HStack {
+                            coverButton("square.stack", label: "Styles", action: openStyles)
+                            coverButton("text.alignleft", label: "Lyrics", action: openLyrics)
                             Spacer()
                             Button(action: close) {
                                 Image(systemName: "chevron.down")
@@ -118,11 +155,14 @@ struct RecordingCoverView: View {
                                     .foregroundStyle(.white)
                                     .frame(width: 32, height: 32)
                                     .background(.black.opacity(0.32), in: Circle())
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .padding(.trailing, 18)
+
                             .accessibilityLabel("Close player")
                         }
+                        .padding(.horizontal, 18)
                     }
                 }
 
@@ -166,12 +206,12 @@ struct RecordingCoverView: View {
 
                         // Vertical 4-button stack
                         VStack(spacing: 10) {
-                            coverButton(isLiked ? "heart.fill" : "heart", tint: isLiked ? .pink : .white) {
+                            coverButton(isLiked ? "heart.fill" : "heart", label: isLiked ? "Unlike" : "Like", tint: isLiked ? .pink : .white) {
                                 library.change { $0.like(track) }
                             }
-                            coverButton("backward.fill") { player.previous() }
-                            coverButton(player.wantsPlay ? "pause.fill" : "play.fill") { player.toggle() }
-                            coverButton("forward.fill") { player.next() }
+                            coverButton("backward.fill", label: "Previous track") { player.previous() }
+                            coverButton(player.wantsPlay ? "pause.fill" : "play.fill", label: player.wantsPlay ? "Pause" : "Play") { player.toggle() }
+                            coverButton("forward.fill", label: "Next track") { player.next() }
                         }
                     }
                     .padding(.horizontal, 22)
@@ -182,17 +222,32 @@ struct RecordingCoverView: View {
         .ignoresSafeArea()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rebuild-cover-page")
+        .onChange(of: player.currentOccurrenceID) { _, _ in
+            if seeking { invalidated = true }
+            scrub = nil
+            scrubOccurrence = nil
+        }
+        .onChange(of: seeking) { _, active in
+            if !active {
+                scrub = nil
+                scrubOccurrence = nil
+                invalidated = false
+            }
+        }
     }
 
-    private func coverButton(_ icon: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
+    private func coverButton(_ icon: String, label: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(tint)
                 .frame(width: 42, height: 42)
                 .background(.white.opacity(0.14), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func clock(_ seconds: Double) -> String {

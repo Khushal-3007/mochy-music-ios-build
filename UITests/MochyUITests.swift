@@ -3,6 +3,30 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXPlayerStyles() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_LYRICS_TEST"] = "1"
+        app.launch()
+        let open = app.buttons["Open player"]
+        guard open.waitForExistence(timeout: 25) else { XCTFail("Audio fixture unavailable"); return }
+        open.tap()
+        app.buttons["Playback options"].tap()
+        app.buttons["Styles"].firstMatch.tap()
+        let styles = [("Turntable", "turntable"), ("Full view", "fullview"), ("iPod", "ipod"), ("Bedside", "bedside"), ("Cover", "cover")]
+        for (i, style) in styles.enumerated() {
+            if i > 0 { app.buttons["Styles"].firstMatch.tap() }
+            let dot = app.buttons["rebuild-style-dot-" + style.0]
+            guard dot.waitForExistence(timeout: 8) else { XCTFail("Style selector missing"); return }
+            dot.tap()
+            app.buttons["rebuild-styles-set"].tap()
+            let page = app.descendants(matching: .any)["rebuild-" + style.1 + "-page"]
+            guard page.waitForExistence(timeout: 8) else { XCTFail("Missing style " + style.0); return }
+            capture("Player style " + style.0, app)
+        }
+    }
+
+    @MainActor
     func testMusicXLyricsTiming() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
@@ -830,7 +854,6 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-turntable-page"].waitForExistence(timeout: 8))
 
         // Switch from Turntable -> Full View and verify tap-to-hide controls
-        app.buttons["Playback options"].tap()
         app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
         app.buttons["rebuild-style-dot-Full view"].tap()
@@ -838,9 +861,10 @@ final class MochyUITests: XCTestCase {
         app.buttons["rebuild-styles-set"].tap()
         let fullView = app.descendants(matching: .any)["rebuild-fullview-page"]
         XCTAssertTrue(fullView.waitForExistence(timeout: 8))
-        fullView.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
-        XCTAssertTrue(app.staticTexts["No video for this song. The lyrics still play here."].waitForExistence(timeout: 5))
-        fullView.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.35)).tap()
+        app.buttons["rebuild-fullview-hide-controls"].tap()
+        let reveal = app.buttons["rebuild-fullview-show-controls"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        reveal.tap()
         XCTAssertTrue(app.buttons["Lyrics"].waitForExistence(timeout: 5))
 
         // Switch from Full View -> iPod and test MENU -> Styles, then Bedside -> Cover
@@ -857,9 +881,8 @@ final class MochyUITests: XCTestCase {
         app.buttons["rebuild-styles-set"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-bedside-page"].waitForExistence(timeout: 8))
 
-        // Switch to Cover via Bedside long-press and verify Cover screen + close back to tabs
-        let bedside = app.descendants(matching: .any)["rebuild-bedside-page"]
-        bedside.press(forDuration: 0.8)
+        // Switch to Cover via Bedside Styles and verify Cover screen + close back to tabs
+        app.buttons["Styles"].firstMatch.tap()
         XCTAssertTrue(selector.waitForExistence(timeout: 8))
         app.buttons["rebuild-style-dot-Cover"].tap()
         XCTAssertEqual(app.staticTexts["rebuild-style-active"].label, "Cover")
