@@ -15,7 +15,7 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
 
     override init() {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = .default()
         config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.userContentController.addUserScript(WKUserScript(
             source: Self.captureScript, injectionTime: .atDocumentStart, forMainFrameOnly: true
@@ -25,7 +25,9 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
         webView.navigationDelegate = self
         webView.uiDelegate = self
         // Match the Android sign-in entry point. The continue target is a web URL.
+        handoffPending = true
         webView.load(URLRequest(url: SpotifyLoginNavigation.loginURL))
+        checkSession()
         observer = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1500))
