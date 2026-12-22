@@ -153,7 +153,7 @@ struct RecordingSearch: View {
                     .accessibilityIdentifier("musicx-suggestion-" + title)
             }
         }
-        let local = matchingLibrary(for: draft)
+        let local = Array(matchingLibrary(for: draft).prefix(12))
         librarySection(local)
         if suggestedTerm == draft {
             let localIDs = Set(local.map(\.id))
@@ -218,7 +218,10 @@ struct RecordingSearch: View {
     @ViewBuilder private func librarySection(_ tracks: [Track]) -> some View {
         if !tracks.isEmpty {
             Text("In your library").font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(tracks) { track in RecordingTrackRow(track: track, context: tracks) }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(tracks) { track in RecordingTrackRow(track: track, context: tracks) }
+            }.accessibilityElement(children: .contain)
+                .accessibilityIdentifier("musicx-search-local")
         }
     }
 
@@ -227,12 +230,12 @@ struct RecordingSearch: View {
         let store = library.data
         let ids = store.saved + store.liked + store.playlists.flatMap(\.tracks) + store.downloads.keys.sorted()
         var seen = Set<String>()
-        return Array(ids.compactMap { id -> Track? in
+        return ids.compactMap { id -> Track? in
             guard seen.insert(id).inserted, let track = store.tracks[id],
                   [track.title, track.artist, track.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(term)
             else { return nil }
             return track
-        }.prefix(12))
+        }
     }
 
     private func beginRequest() {
@@ -449,6 +452,7 @@ extension Library {
 
 struct RecordingLibrary: View {
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
     @State private var query = ""
     @State private var importing = false
     @State private var importProgress: String?
@@ -466,72 +470,82 @@ struct RecordingLibrary: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 11) {
                 RecordingHeader(title: "Library", openProfile: openProfile)
-                HStack {
-                    TextField("Search your library", text: $query)
-                        .accessibilityIdentifier("rebuild-library-search")
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                        }.buttonStyle(.plain).accessibilityLabel("Clear library search")
-                    }
-                }.padding(.horizontal, 14).frame(minHeight: 44).recordingPanel(radius: 21)
-                if let importProgress {
-                    ProgressView(importProgress).padding(.vertical, 8)
-                }
-                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 7) {
-                            filterChip("All", selected: true) {
-                                RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true)
-                            }
-                            filterChip("Local & downloaded") {
-                                RecordingTrackList(title: "Local & downloaded", tracks: library.offlineMusicXTracks)
-                            }
-                            filterChip("Downloaded") {
-                                RecordingTrackList(title: "Downloaded", tracks: library.downloadedMusicXTracks)
-                            }
-                            filterChip("History") {
-                                RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
-                            }
-                            filterChip("Genres") {
-                                RecordingGroupList(title: "Genres", groups: Track.genreGroups(songs))
-                            }
-                            filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
-                        }
-                    }.scrollIndicators(.hidden).padding(.top, 13)
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
-                        tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true) }
-                        tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { RecordingPlaylistList() }
-                        tile("Albums", library.musicXAlbums.count, songs.first) {
-                            List(library.musicXAlbums) { album in
-                                NavigationLink {
-                                    RecordingTrackList(title: album.title, tracks: album.tracks)
-                                } label: {
-                                    VStack(alignment: .leading) {
-                                        Text(album.title)
-                                        Text(album.artist).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }.navigationTitle("Albums").toolbar(.visible, for: .navigationBar)
-                        }
-                        tile("Artists", Set(songs.map(\.artist).filter { !$0.isEmpty }).count, songs.last) {
-                            RecordingGroupList(title: "Artists", groups: Dictionary(grouping: songs.filter { !$0.artist.isEmpty }, by: \.artist))
-                        }
-                    }
-                    tile("Recently added", songs.count, songs.first) { RecordingTrackList(title: "Recently added", tracks: songs) }
-                    tile("Liked", liked.count, liked.first) { RecordingTrackList(title: "Liked", tracks: liked) }
-                    HStack {
-                        Button("Import files", systemImage: "square.and.arrow.down") { importing = true }
-                            .disabled(importProgress != nil)
-                        Spacer()
-                        Button("New playlist", systemImage: "plus") { name = ""; naming = true }
-                    }.font(.system(size: 14, weight: .semibold)).padding(.vertical, 10)
+                if !library.isReadable {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Local library unavailable").font(.headline)
+                        Text("Your existing library data has been preserved.").font(.subheadline).foregroundStyle(.secondary)
+                        Button("Retry opening library") {
+                            if library.retryOpen() { player.restoreRecoveredLibraryQueue() }
+                        }.buttonStyle(.bordered)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
                 } else {
-                    let matches = songs.filter {
-                        [$0.title, $0.artist, $0.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(query)
+                    HStack {
+                        TextField("Search your library", text: $query)
+                            .accessibilityIdentifier("rebuild-library-search")
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                            }.buttonStyle(.plain).accessibilityLabel("Clear library search")
+                        }
+                    }.padding(.horizontal, 14).frame(minHeight: 44).recordingPanel(radius: 21)
+                    if let importProgress {
+                        ProgressView(importProgress).padding(.vertical, 8)
                     }
-                    if matches.isEmpty { ContentUnavailableView("No matching music", systemImage: "magnifyingglass") }
-                    ForEach(matches) { track in RecordingTrackRow(track: track, context: matches) }
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 7) {
+                                filterChip("All", selected: true) {
+                                    RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true)
+                                }
+                                filterChip("Local & downloaded") {
+                                    RecordingTrackList(title: "Local & downloaded", tracks: library.offlineMusicXTracks)
+                                }
+                                filterChip("Downloaded") {
+                                    RecordingTrackList(title: "Downloaded", tracks: library.downloadedMusicXTracks)
+                                }
+                                filterChip("History") {
+                                    RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
+                                }
+                                filterChip("Genres") {
+                                    RecordingGroupList(title: "Genres", groups: Track.genreGroups(songs))
+                                }
+                                filterChip("Imported") { RecordingTrackList(title: "Imported", tracks: imported) }
+                            }
+                        }.scrollIndicators(.hidden).padding(.top, 13)
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+                            tile("Songs", songs.count, songs.first) { RecordingTrackList(title: "All Songs", tracks: sortedSongs, alphabetical: true) }
+                            tile("Playlists", library.data.playlists.count, library.data.playlists.first?.tracks.first.flatMap { library.data.tracks[$0] }) { RecordingPlaylistList() }
+                            tile("Albums", library.musicXAlbums.count, songs.first) {
+                                List(library.musicXAlbums) { album in
+                                    NavigationLink {
+                                        RecordingTrackList(title: album.title, tracks: album.tracks)
+                                    } label: {
+                                        VStack(alignment: .leading) {
+                                            Text(album.title)
+                                            Text(album.artist).font(.caption).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }.navigationTitle("Albums").toolbar(.visible, for: .navigationBar)
+                            }
+                            tile("Artists", Set(songs.map(\.artist).filter { !$0.isEmpty }).count, songs.last) {
+                                RecordingGroupList(title: "Artists", groups: Dictionary(grouping: songs.filter { !$0.artist.isEmpty }, by: \.artist))
+                            }
+                        }
+                        tile("Recently added", songs.count, songs.first) { RecordingTrackList(title: "Recently added", tracks: songs) }
+                        tile("Liked", liked.count, liked.first) { RecordingTrackList(title: "Liked", tracks: liked) }
+                        HStack {
+                            Button("Import files", systemImage: "square.and.arrow.down") { importing = true }
+                                .disabled(importProgress != nil)
+                            Spacer()
+                            Button("New playlist", systemImage: "plus") { name = ""; naming = true }
+                        }.font(.system(size: 14, weight: .semibold)).padding(.vertical, 10)
+                    } else {
+                        let matches = songs.filter {
+                            [$0.title, $0.artist, $0.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(query)
+                        }
+                        if matches.isEmpty { ContentUnavailableView("No matching music", systemImage: "magnifyingglass") }
+                        ForEach(matches) { track in RecordingTrackRow(track: track, context: matches) }
+                    }
                 }
                 RecordingBottomSpacer()
             }.padding(.horizontal, 23).padding(.top, 5)

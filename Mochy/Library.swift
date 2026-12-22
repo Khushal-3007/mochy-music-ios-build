@@ -7,7 +7,7 @@ final class Library: ObservableObject {
     @Published var error: String?
     let directory: URL
     private let libraryFile: URL
-    private var isReadable = true
+    @Published private(set) var isReadable = true
 
     init() {
         directory = URL.applicationSupportDirectory.appending(path: "Mochy", directoryHint: .isDirectory)
@@ -20,6 +20,21 @@ final class Library: ObservableObject {
         } catch {
             isReadable = false
             self.error = "The library could not be opened. Its existing data has been preserved. \(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    func retryOpen() -> Bool {
+        guard !isReadable else { return true }
+        do {
+            let recovered = try JSONDecoder().decode(LibraryData.self, from: Data(contentsOf: libraryFile))
+            data = recovered
+            isReadable = true
+            error = nil
+            return true
+        } catch {
+            self.error = "The library could not be opened. Its existing data has been preserved. \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -84,6 +99,7 @@ final class Library: ObservableObject {
     }
 
     func importDocument(_ url: URL) async throws {
+        guard isReadable else { throw CocoaError(.fileReadCorruptFile) }
         let secured = url.startAccessingSecurityScopedResource()
         defer { if secured { url.stopAccessingSecurityScopedResource() } }
         if url.pathExtension.lowercased() == "csv" {
@@ -149,6 +165,7 @@ final class Library: ObservableObject {
     @Published private(set) var activeDownloads = Set<String>()
 
     func download(_ track: Track) async throws {
+        guard isReadable else { throw CocoaError(.fileReadCorruptFile) }
         guard fileURL(data.downloads[track.id]) == nil, activeDownloads.insert(track.id).inserted else { return }
         defer { activeDownloads.remove(track.id) }
         let url = try await playableURL(track)

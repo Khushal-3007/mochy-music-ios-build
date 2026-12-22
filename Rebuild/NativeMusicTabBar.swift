@@ -64,6 +64,7 @@ final class MusicTabHostController: UIViewController, UITabBarControllerDelegate
         tabs.viewControllers = items.enumerated().map { index, item in
             let page = UIViewController()
             page.view.backgroundColor = .clear
+            page.view.accessibilityElementsHidden = true
             let tabItem = UITabBarItem(title: item.0.rawValue,
                                       image: UIImage(systemName: item.1),
                                       tag: index)

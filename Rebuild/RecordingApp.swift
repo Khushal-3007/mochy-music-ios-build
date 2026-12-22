@@ -93,6 +93,14 @@ struct RecordingShell: View {
     @State private var searchEditing = false
     @State private var expanded = ProcessInfo.processInfo.environment["MOCHY_LYRICS_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_STYLES_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_FULLVIEW_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_IPOD_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_BEDSIDE_REVIEW"] == "1" || ProcessInfo.processInfo.environment["MOCHY_COVER_REVIEW"] == "1"
     @State private var safeInsets = EdgeInsets()
+    private struct ErrorNotice: Identifiable, Equatable {
+        enum Source: Equatable { case playback, library }
+        let id = UUID()
+        let source: Source
+        let message: String
+        let occurrence: UUID?
+    }
+    @State private var errorNotice: ErrorNotice?
     @State private var linkError: String?
     @State private var linkTask: Task<Void, Never>?
     @Namespace private var coverMotion
@@ -170,13 +178,30 @@ struct RecordingShell: View {
             if phase != .active { player.checkpoint() }
         }
         .onOpenURL { url in open(url) }
-        .alert("Music X", isPresented: Binding(
-            get: { player.error != nil || library.error != nil },
-            set: { if !$0 { player.error = nil; library.error = nil } }
-        )) {
-            Button("OK") { player.error = nil; library.error = nil }
-        } message: {
-            Text(player.error ?? library.error ?? "")
+        .task(id: errorNotice?.id) {
+            guard errorNotice == nil else { return }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            showNextError()
+        }
+        .onChange(of: player.error, initial: true) { _, _ in showNextError() }
+        .onChange(of: library.error, initial: true) { _, _ in showNextError() }
+        .alert(item: $errorNotice) { notice in
+            let dismiss = Alert.Button.cancel(Text("OK")) { clearError(notice) }
+            if notice.source == .playback, let occurrence = notice.occurrence {
+                return Alert(title: Text("Playback failed"), message: Text(notice.message),
+                             primaryButton: .default(Text("Retry playback")) {
+                                 clearError(notice)
+                                 if player.currentOccurrenceID == occurrence { player.retryCurrent() }
+                             }, secondaryButton: dismiss)
+            }
+            if notice.source == .library && !library.isReadable {
+                return Alert(title: Text("Local library unavailable"), message: Text(notice.message),
+                             primaryButton: .default(Text("Retry opening library")) {
+                                 clearError(notice)
+                                 if library.retryOpen() { player.restoreRecoveredLibraryQueue() }
+                             }, secondaryButton: dismiss)
+            }
+            return Alert(title: Text("Music X"), message: Text(notice.message), dismissButton: dismiss)
         }
         .alert("Couldn’t open this link", isPresented: Binding(
             get: { linkError != nil }, set: { if !$0 { linkError = nil } }
@@ -184,6 +209,24 @@ struct RecordingShell: View {
             Button("OK") { linkError = nil }
         } message: {
             Text(linkError ?? "")
+        }
+    }
+
+    private func showNextError() {
+        guard errorNotice == nil else { return }
+        if let message = player.error {
+            errorNotice = ErrorNotice(source: .playback, message: message, occurrence: player.currentOccurrenceID)
+        } else if let message = library.error {
+            errorNotice = ErrorNotice(source: .library, message: message, occurrence: nil)
+        }
+    }
+
+    private func clearError(_ notice: ErrorNotice) {
+        switch notice.source {
+        case .playback:
+            if player.error == notice.message && player.currentOccurrenceID == notice.occurrence { player.error = nil }
+        case .library:
+            if library.error == notice.message { library.error = nil }
         }
     }
 

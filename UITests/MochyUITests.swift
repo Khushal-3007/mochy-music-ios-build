@@ -3,6 +3,30 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXRestoresPausedQueue() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launch()
+        let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
+        guard feature.waitForExistence(timeout: 25) else { XCTFail("Fixture unavailable"); return }
+        feature.tap()
+        app.buttons["deck-play"].tap()
+        let open = app.buttons["Open player"]
+        guard open.waitForExistence(timeout: 10) else { XCTFail("Playback unavailable"); return }
+        let title = open.value as? String
+        let transport = app.buttons["musicx-mini-transport"]
+        if transport.label == "Pause" { transport.tap() }
+        capture("Paused before relaunch", app)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        XCTAssertEqual(open.value as? String, title)
+        XCTAssertTrue(transport.waitForExistence(timeout: 8))
+        XCTAssertEqual(transport.label, "Play")
+        capture("Restored paused track", app)
+    }
+
+    @MainActor
     func testMusicXPlayerStyles() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"

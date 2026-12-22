@@ -59,7 +59,6 @@ struct VeloraMix: Identifiable {
         guard !busy else { return }
         busy = true
         failure = nil
-        resolved.removeAll()
         defer { busy = false }
         do {
             #if DEBUG
@@ -77,6 +76,7 @@ struct VeloraMix: Identifiable {
             let result = Self.mixes(from: shelves)
             if result.isEmpty { throw MusicError.noStream }
             guard !Task.isCancelled else { return }
+            resolved = resolved.filter { key, _ in result.contains { $0.id == key } }
             picks = result
             if let data = try? JSONEncoder().encode(shelves) {
                 UserDefaults.standard.set(data, forKey: cacheKey)
@@ -177,7 +177,7 @@ struct VeloraHome: View {
                     } else {
                         if let failure = feed.failure {
                             Button { Task { await feed.load(library) } } label: {
-                                Label("Refresh discovery", systemImage: "arrow.clockwise").font(.footnote)
+                                Label("Showing saved discovery. Retry refresh", systemImage: "arrow.clockwise").font(.footnote)
                             }.padding(.horizontal, 16).accessibilityHint(failure)
                         }
                         rail(Array(items.prefix(3)), width: w * 0.69, interactive: true) { mix in
@@ -664,6 +664,8 @@ struct VeloraGrid: View {
     @State private var query = ""
     @State private var albums: [VeloraMix] = []
     @State private var loadingAlbums = true
+    @State private var albumsFailed = false
+    @State private var albumRevision = 0
     @FocusState private var searching: Bool
     @State private var columns = 3
     @State private var reverse = false
@@ -753,26 +755,44 @@ struct VeloraGrid: View {
                     } else if loadingAlbums && !playlists {
                         ProgressView("Loading discovery").padding(.vertical, 20)
                     }
+                    if !playlists && albumsFailed {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Could not refresh album discovery").font(.subheadline)
+                            Button("Retry albums") { albumRevision += 1 }.buttonStyle(.bordered)
+                        }
+                    }
                 }
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
         }.padding(.horizontal, 15)
         .navigationDestination(item: $editingPlaylist) { RecordingPlaylistDetail(playlistID: $0) }
-        .task {
-            defer { loadingAlbums = false }
-            guard albums.isEmpty else { return }
+        .task(id: albumRevision) {
+            let revision = albumRevision
+            loadingAlbums = true
+            albumsFailed = false
+            defer { if albumRevision == revision { loadingAlbums = false } }
             #if DEBUG
             if ProcessInfo.processInfo.environment["VELORA_TEST"] == "1" { return }
             #endif
-            let shelves = (try? await Catalog.discovery(explore: true)) ?? []
-            var entries = shelves.flatMap(\.entries)
-            var found = albumMixes(entries)
-            if found.count < 15 && !Task.isCancelled {
-                let more = (try? await Catalog.find("new music", filter: .albums)) ?? []
-                entries.append(contentsOf: more)
-                found = albumMixes(entries)
+            do {
+                let shelves = try await Catalog.discovery(explore: true)
+                var entries = shelves.flatMap(\.entries)
+                var found = albumMixes(entries)
+                if found.count < 15 {
+                    do {
+                        let more = try await Catalog.find("new music", filter: .albums)
+                        entries.append(contentsOf: more)
+                        found = albumMixes(entries)
+                    } catch {
+                        if !Task.isCancelled && albumRevision == revision { albumsFailed = true }
+                    }
+                }
+                if !Task.isCancelled && albumRevision == revision && (!found.isEmpty || !albumsFailed) {
+                    albums = found
+                }
+            } catch {
+                if !Task.isCancelled { albumsFailed = true }
             }
-            if !Task.isCancelled { albums = found }
         }
     }
 

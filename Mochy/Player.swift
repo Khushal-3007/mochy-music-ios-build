@@ -21,6 +21,7 @@ final class Player: ObservableObject {
     @Published private(set) var recordingID: String?
     @Published private(set) var streamCodec: String?
     @Published private(set) var playing = false
+    @Published private(set) var interrupted = false
     @Published private(set) var loading = false
     @Published private(set) var sleepTimer = SleepTimerState()
     @Published var error: String?
@@ -50,8 +51,9 @@ final class Player: ObservableObject {
         }
     }
     var currentOccurrenceID: UUID? { index.flatMap { queueOccurrenceIDs.indices.contains($0) ? queueOccurrenceIDs[$0] : nil } }
-    var waitingForPlayback: Bool { wantsPlay && !playing }
+    var waitingForPlayback: Bool { wantsPlay && !playing && !interrupted }
     var transportStatus: String {
+        if interrupted && wantsPlay { return "Playback interrupted" }
         if waitingForPlayback { return loading ? "Preparing audio" : "Waiting for audio" }
         return playing ? "Playing" : "Paused"
     }
@@ -94,20 +96,7 @@ final class Player: ObservableObject {
         repeatMode = UserDefaults.standard.string(forKey: "repeatMode").flatMap(RepeatMode.init(rawValue:)) ?? .off
         let savedSpeed = UserDefaults.standard.float(forKey: "playbackSpeed")
         speed = Self.supportedSpeeds.contains(savedSpeed) ? savedSpeed : 1
-        let restored = library.data.queue.enumerated().compactMap { offset, id in
-            library.data.tracks[id].map { (offset, $0) }
-        }
-        queue = restored.map { $0.1 }
-        queueOccurrenceIDs = queue.map { _ in UUID() }
-        stationSeed = library.data.stationSeed.flatMap { library.data.tracks[$0] }
-        stationFromLink = library.data.stationFromLink ?? false
-        stationCursor = library.data.stationCursor
-        if let savedIndex = library.data.currentIndex,
-           let index = restored.firstIndex(where: { $0.0 == savedIndex }) {
-            self.index = index
-            position = max(0, library.data.position)
-            duration = PlaybackDuration.valid(track?.duration) ?? 0
-        }
+        restoreStoredQueue()
         engine.allowsExternalPlayback = true
         engine.actionAtItemEnd = .pause
         timeControl = engine.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
@@ -323,9 +312,14 @@ final class Player: ObservableObject {
         checkpoint()
     }
 
+    func retryCurrent() {
+        guard track != nil else { return }
+        loadCurrent(startAt: position, songTransition: false)
+    }
+
     func resume() {
         guard track != nil else { return }
-        if loading { wantsPlay = true; return }
+        if interrupted || (loading && engine.currentItem == nil) { wantsPlay = true; return }
         guard let item = engine.currentItem, item.status != .failed else {
             loadCurrent(startAt: position, songTransition: false)
             return
@@ -336,7 +330,7 @@ final class Player: ObservableObject {
             wantsPlay = true
             engine.playImmediately(atRate: speed)
             watchForStartup()
-        } catch { self.error = error.localizedDescription }
+        } catch { pause(); self.error = error.localizedDescription }
     }
 
     func seek(_ seconds: Double) {
@@ -395,7 +389,33 @@ final class Player: ObservableObject {
         }
     }
 
+    func restoreRecoveredLibraryQueue() {
+        guard queue.isEmpty, index == nil, library.isReadable else { return }
+        restoreStoredQueue()
+        updateNowPlaying()
+    }
+
+    private func restoreStoredQueue() {
+        let restored = library.data.queue.enumerated().compactMap { offset, id in
+            library.data.tracks[id].map { (offset, $0) }
+        }
+        queue = restored.map { $0.1 }
+        queueOccurrenceIDs = queue.map { _ in UUID() }
+        stationSeed = library.data.stationSeed.flatMap { library.data.tracks[$0] }
+        stationFromLink = library.data.stationFromLink ?? false
+        stationCursor = library.data.stationCursor
+        if let savedIndex = library.data.currentIndex,
+           let index = restored.firstIndex(where: { $0.0 == savedIndex }) {
+            self.index = index
+            duration = PlaybackDuration.valid(track?.duration) ?? 0
+            let saved = library.data.position
+            position = saved.isFinite ? max(0, saved) : 0
+            if duration > 0 { position = min(position, duration) }
+        }
+    }
+
     func checkpoint() {
+        guard library.isReadable else { return }
         lastCheckpoint = position
         let elapsed = uncommittedListeningTime
         let playID = currentPlayID
@@ -511,7 +531,7 @@ final class Player: ObservableObject {
                     await engine.seek(to: CMTime(seconds: position, preferredTimescale: 600))
                     guard token == generation, !Task.isCancelled else { return }
                 }
-                if wantsPlay {
+                if wantsPlay && !interrupted {
                     try activateAudio()
                     engine.playImmediately(atRate: speed)
                     watchForStartup()
@@ -552,6 +572,7 @@ final class Player: ObservableObject {
     }
 
     private func retryStream(_ error: Error) {
+        guard !interrupted else { return }
         guard let track, let source = currentSource, failedSources.count < 3,
               track.source != .local && track.source != .link else { finishFailure(error); return }
         currentSource = nil
@@ -572,12 +593,12 @@ final class Player: ObservableObject {
 
     private func watchForStartup() {
         startupWatch?.cancel()
-        guard let source = currentSource, source.isFileURL == false else { return }
+        guard !interrupted, let source = currentSource, source.isFileURL == false else { return }
         let token = generation
         let startedAt = position
         startupWatch = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(14)) } catch { return }
-            guard let self, self.generation == token, self.currentSource == source, self.wantsPlay,
+            guard let self, self.generation == token, self.currentSource == source, self.wantsPlay, !self.interrupted,
                   self.position < startedAt + 0.5 else { return }
             self.retryStream(MusicError.noStream)
         }
@@ -696,10 +717,21 @@ final class Player: ObservableObject {
         notices.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notice in
             Task { @MainActor in
                 guard let self, let kind = notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
-                if kind == AVAudioSession.InterruptionType.ended.rawValue,
-                   let options = notice.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
-                   AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume), self.wantsPlay {
-                    self.resume()
+                if kind == AVAudioSession.InterruptionType.began.rawValue {
+                    self.interrupted = true
+                    self.startupWatch?.cancel()
+                    self.engine.pause()
+                    self.playing = false
+                    self.updateNowPlaying()
+                    self.checkpoint()
+                } else if kind == AVAudioSession.InterruptionType.ended.rawValue, self.interrupted {
+                    self.interrupted = false
+                    let options = notice.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                    if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume), self.wantsPlay {
+                        self.resume()
+                    } else {
+                        self.pause()
+                    }
                 }
             }
         })
