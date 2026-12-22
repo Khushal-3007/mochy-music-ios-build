@@ -11,9 +11,9 @@ The broad smoke test visits Home, Mixes, Now Playing, Lyrics, Queue, Library, Pl
 | 03 | Library, playlists, imports, downloads | Three simulator tests passed |
 | 04 | Playback controls, queue, mini-player | Two simulator tests passed |
 | 05 | Lyrics and timeline interaction | Candidate in CI |
-| 06 | Alternate player styles and gestures | Pending |
-| 07 | Profile, settings, Audio Lab | Pending |
-| 08 | Persistence, offline/error states, accessibility | Pending |
+| 06 | Alternate player styles and gestures | Candidate in CI |
+| 07 | Profile, settings, Audio Lab | Candidate in CI |
+| 08 | Persistence, offline/error states, accessibility | Candidate in CI |
 | 09 | Cross-screen transitions, motion, consistency | Pending |
 | 10 | End-to-end regression and final delivery | Pending |
 
@@ -28,3 +28,6 @@ Capture paths and reports are added after real runs. Provider/account/device cov
 | 03 | cec9afd | [50757455451](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50757455451) | 25b4b8d50751f394a2fc90fd22f8980d7254567a5595a266fdcf0daa0064b34c | Downloads/MusicX-QA/cycle-03/screenshots.jpg |
 | 04 | c88983f | [50758369221](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/50758369221) | fb569ab36484a0550ffc9e4114d253848a9a8e13b678eeb80d558965af9f6df5 | Downloads/MusicX-QA/cycle-04/screenshots.jpg |
 | 05 | 5cab080 | [51012734200](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/51012734200) | Pending | Pending |
+| 06 | a67a528 | [51014771107](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/51014771107) | Pending | Pending |
+| 07 | d391534 | [51014778471](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/51014778471) | Pending | Pending |
+| 08 | 9e20572 | [51014855075](https://github.com/Khushal-3007/mochy-music-ios-build/actions/runs/51014855075) | Pending | Pending |

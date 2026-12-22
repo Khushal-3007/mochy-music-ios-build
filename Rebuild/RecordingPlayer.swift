@@ -259,7 +259,7 @@ struct RecordingPlayer: View {
                 }.padding(.leading, 12)
             } else {
                 RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1300, fallbackTitle: track.title)
-                    .matchedGeometryEffect(id: "currentCover", in: coverMotion)
+                    .matchedGeometryEffect(id: "currentCover-" + track.id, in: coverMotion)
                     .frame(width: width, height: height)
                     .clipShape(.rect(bottomLeadingRadius: style == .cover ? 55 : 0, bottomTrailingRadius: style == .cover ? 55 : 0))
                     .mask {

@@ -5,6 +5,7 @@ import UIKit
 /// Transparent child pages keep the SwiftUI navigation stacks underneath intact.
 struct NativeMusicTabBar: UIViewControllerRepresentable {
     let selection: RecordingTab
+    let darkSurface: Bool
     @Binding var height: CGFloat
     let onSelect: (RecordingTab) -> Void
 
@@ -25,6 +26,8 @@ struct NativeMusicTabBar: UIViewControllerRepresentable {
                 if abs(height - value) > 0.5 { height = value }
             }
         }
+        let style: UIUserInterfaceStyle = darkSurface ? .dark : .light
+        if controller.overrideUserInterfaceStyle != style { controller.overrideUserInterfaceStyle = style }
         controller.select(selection)
     }
 }
@@ -78,7 +81,12 @@ final class MusicTabHostController: UIViewController, UITabBarControllerDelegate
         tabs.view.frame = view.bounds
         tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         tabs.view.backgroundColor = .clear
-        tabs.tabBar.tintColor = UIColor(red: 0.17, green: 0.14, blue: 0.46, alpha: 1)
+        tabs.tabBar.tintColor = UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 0.76, green: 0.73, blue: 1, alpha: 1)
+            }
+            return UIColor(red: 0.17, green: 0.14, blue: 0.46, alpha: 1)
+        }
         (view as? MusicTabHitView)?.tabBar = tabs.tabBar
         view.addSubview(tabs.view)
         tabs.didMove(toParent: self)

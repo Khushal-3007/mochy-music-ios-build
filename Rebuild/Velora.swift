@@ -368,6 +368,10 @@ struct VeloraDeck: View {
     @State private var goal: Double = 0
     @State private var velocity: Double = 0
     @State private var settleTask: Task<Void, Never>?
+    @State private var gestureResetTask: Task<Void, Never>?
+    @State private var motionID = UUID()
+    @State private var resolveID = UUID()
+    @State private var settledIndex = 0
     @State private var dragOrigin: Double = 0
     @State private var previousX: Double = 0
     @State private var previousTime: Date?
@@ -375,6 +379,7 @@ struct VeloraDeck: View {
     @GestureState private var gestureActive = false
 
     private enum DragAxis { case horizontal, vertical }
+    let isActive: Bool
     let back: () -> Void
     var mix: VeloraMix? { feed.selection ?? feed.picks.first }
     var chosen: Track? { songs.indices.contains(index) ? songs[index] : nil }
@@ -386,13 +391,14 @@ struct VeloraDeck: View {
                     if let song = songs.randomElement() { player.start(song, in: songs.shuffled()) }
                 }
                 if let mix {
-                    Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                    Text("Mix: \(mix.title)").font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("musicx-deck-mix-title").foregroundStyle(ink)
                         .lineLimit(1).padding(.horizontal, 20).padding(.top, 4)
                 }
                 if loading || (mix == nil && feed.busy) { ProgressView().padding(60) }
                 else if let chosen {
                     fan.padding(.top, 8)
-                    Text(chosen.title).font(.title2.bold()).lineLimit(2).padding(.horizontal).padding(.top, 8)
+                    Text(chosen.title).font(.title2.bold()).lineLimit(2).accessibilityIdentifier("musicx-deck-focused-track").padding(.horizontal).padding(.top, 8)
                     Text(chosen.artist).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 5)
                     Text("\(songs.count) tracks").font(.footnote).foregroundStyle(.secondary)
                     HStack(spacing: 0) {
@@ -437,22 +443,28 @@ struct VeloraDeck: View {
         .task(id: mix?.id) { await resolve() }
         .onChange(of: player.track?.id) { _, id in
             if let i = songs.firstIndex(where: { $0.id == id }), i != wrapped(Int(goal.rounded())) {
-                settle(at: nearestSlot(for: i), playIfActive: false)
+                if isActive { settle(at: nearestSlot(for: i), playIfActive: false) }
+                else { resetPosition(to: i) }
             }
         }
+        .onChange(of: isActive) { _, active in
+            if !active && (settleTask != nil || dragAxis != nil) { reconcilePosition() }
+        }
         .onChange(of: gestureActive) { _, active in
-            if !active {
-                // Give the normal onEnded closure a chance to supply release velocity.
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(32))
-                    guard !gestureActive, let dragAxis else { return }
-                    self.dragAxis = nil
-                    previousTime = nil
-                    if dragAxis == .horizontal { settle(at: cursor.rounded(), playIfActive: true) }
+            if active {
+                gestureResetTask?.cancel()
+            } else {
+                // A cancelled gesture should restore the previous committed selection.
+                let token = motionID
+                gestureResetTask?.cancel()
+                gestureResetTask = Task { @MainActor in
+                    do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
+                    guard token == motionID, !gestureActive, dragAxis != nil else { return }
+                    reconcilePosition()
                 }
             }
         }
-        .onDisappear { settleTask?.cancel(); resetPosition(to: index) }
+        .onDisappear { reconcilePosition() }
     }
 
     // The same interpolation, velocity filter and critical damping used by
@@ -476,7 +488,7 @@ struct VeloraDeck: View {
                         .contentShape(Rectangle())
                         .allowsHitTesting(abs(delta) <= 2.5)
                         .onTapGesture {
-                            guard dragAxis == nil else { return }
+                            guard isActive, dragAxis == nil else { return }
                             if abs(Double(slot) - cursor) > 0.15 {
                                 settle(at: Double(slot), playIfActive: true)
                             } else if let chosen {
@@ -544,9 +556,22 @@ struct VeloraDeck: View {
         return Double(index) + ((cursor - Double(index)) / count).rounded() * count
     }
 
-    private func resetPosition(to index: Int) {
+    private func cancelMotion() {
+        motionID = UUID()
         settleTask?.cancel()
+        settleTask = nil
+        gestureResetTask?.cancel()
+        gestureResetTask = nil
+    }
+
+    private func reconcilePosition() {
+        resetPosition(to: min(settledIndex, max(0, songs.count - 1)))
+    }
+
+    private func resetPosition(to index: Int) {
+        cancelMotion()
         self.index = index
+        settledIndex = index
         cursor = Double(index)
         goal = cursor
         velocity = 0
@@ -560,13 +585,13 @@ struct VeloraDeck: View {
     }
 
     private func updateDrag(_ value: DragGesture.Value) {
-        guard songs.count > 1 else { return }
+        guard isActive, songs.count > 1 else { return }
         let dx = -Double(value.translation.width)
         let dy = Double(value.translation.height)
         if dragAxis == nil {
             dragAxis = abs(dx) > abs(dy) ? .horizontal : .vertical
             guard dragAxis == .horizontal else { return }
-            settleTask?.cancel()
+            cancelMotion()
             dragOrigin = cursor
             velocity = 0
             previousX = 0
@@ -582,7 +607,7 @@ struct VeloraDeck: View {
 
     private func finishDrag(_ value: DragGesture.Value) {
         defer { dragAxis = nil; previousTime = nil }
-        guard dragAxis == .horizontal else { return }
+        guard isActive, dragAxis == .horizontal else { return }
         let elapsed = value.time.timeIntervalSince(previousTime ?? value.time)
         let speed = elapsed > 0.085 ? 0 : max(-6, min(6, velocity))
         let position = dragOrigin - Double(value.translation.width) / 140
@@ -591,18 +616,21 @@ struct VeloraDeck: View {
     }
 
     private func settle(at destination: Double, speed: Double = 0, playIfActive: Bool) {
-        guard !songs.isEmpty else { return }
-        settleTask?.cancel()
+        guard isActive, !songs.isEmpty else { return }
+        cancelMotion()
+        let token = motionID
+        let expectedMix = mix?.id
+        let expectedOccurrence = player.currentOccurrenceID
         goal = destination
         velocity = speed
         if reduceMotion {
             paint(destination)
-            finishSettling(playIfActive: playIfActive)
+            finishSettling(playIfActive: playIfActive, occurrence: expectedOccurrence)
             return
         }
         settleTask = Task { @MainActor in
             var previous = ProcessInfo.processInfo.systemUptime
-            while !Task.isCancelled {
+            while !Task.isCancelled && token == motionID && mix?.id == expectedMix {
                 let now = ProcessInfo.processInfo.systemUptime
                 let dt = min(0.04, now - previous)
                 previous = now
@@ -613,7 +641,7 @@ struct VeloraDeck: View {
                 if abs(destination - cursor) < 0.001 && abs(velocity) < 0.03 {
                     paint(destination)
                     velocity = 0
-                    finishSettling(playIfActive: playIfActive)
+                    finishSettling(playIfActive: playIfActive, occurrence: expectedOccurrence)
                     return
                 }
                 do { try await Task.sleep(for: .milliseconds(16)) }
@@ -622,31 +650,38 @@ struct VeloraDeck: View {
         }
     }
 
-    private func finishSettling(playIfActive: Bool) {
-        if playIfActive, player.playing, songs.contains(where: { $0.id == player.track?.id }),
+    private func finishSettling(playIfActive: Bool, occurrence: UUID?) {
+        settleTask = nil
+        settledIndex = index
+        if playIfActive, player.currentOccurrenceID == occurrence, player.playing, songs.contains(where: { $0.id == player.track?.id }),
            let chosen, chosen.id != player.track?.id {
             player.start(chosen, in: songs)
         }
     }
 
     private func step(_ amount: Int) {
-        guard songs.count > 1 else { return }
+        guard isActive, songs.count > 1 else { return }
         settle(at: goal + Double(amount), playIfActive: true)
     }
 
     private func resolve() async {
-        resetPosition(to: 0); songs = []; error = nil; loading = true
-        defer { if !Task.isCancelled { loading = false } }
-        guard let mix else { return }
+        let token = UUID()
+        resolveID = token
+        resetPosition(to: 0)
+        songs = []
+        error = nil
+        loading = true
+        defer { if resolveID == token { loading = false } }
+        guard let requested = mix else { return }
         do {
-            let tracks = try await feed.tracks(for: mix)
-            guard !Task.isCancelled else { return }
+            let tracks = try await feed.tracks(for: requested)
+            guard !Task.isCancelled, token == resolveID, mix?.id == requested.id else { return }
             songs = tracks
             if let current = player.track, let active = songs.firstIndex(where: { $0.id == current.id }) {
                 resetPosition(to: active)
             }
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            if !Task.isCancelled && token == resolveID { self.error = error.localizedDescription }
         }
     }
 }

@@ -51,7 +51,7 @@ enum RecordingTab: String, CaseIterable {
 }
 
 private struct MusicXDockHeightKey: EnvironmentKey {
-    static let defaultValue: CGFloat = 64
+    static let defaultValue: CGFloat = 0
 }
 
 private extension EnvironmentValues {
@@ -62,12 +62,11 @@ private extension EnvironmentValues {
 }
 
 struct RecordingBottomSpacer: View {
-    @EnvironmentObject private var player: Player
     @Environment(\.musicXDockHeight) private var dockHeight
 
     var body: some View {
         Color.clear
-            .frame(height: dockHeight + (player.track == nil ? 24 : 96))
+            .frame(height: dockHeight)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -117,7 +116,7 @@ struct RecordingShell: View {
                                     .toolbar(.hidden, for: .navigationBar)
                             }
                             .environment(\.colorScheme, item == .profile ? .dark : .light)
-                            .environment(\.musicXDockHeight, systemTabHeight)
+                            .environment(\.musicXDockHeight, item == .search && searchEditing ? 0 : systemTabHeight + (player.track == nil ? 24 : 96))
                             .tint(item == .profile ? .white : Color.indigo)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .opacity(item == tab ? 1 : 0)
@@ -128,7 +127,7 @@ struct RecordingShell: View {
 
                     if !expanded && !(tab == .search && searchEditing) {
                         chrome
-                        NativeMusicTabBar(selection: tab == .profile ? previousProfileTab : tab, height: $systemTabHeight, onSelect: select)
+                        NativeMusicTabBar(selection: tab == .profile ? previousProfileTab : tab, darkSurface: tab == .profile, height: $systemTabHeight, onSelect: select)
                             .ignoresSafeArea(.container, edges: .all)
                     }
                 }
@@ -137,6 +136,7 @@ struct RecordingShell: View {
                 .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }
             }
             .accessibilityHidden(expanded)
+            .allowsHitTesting(!expanded)
 
             if expanded, let track = player.track {
                 RecordingPlayer(track: track, safeArea: safeInsets, coverMotion: coverMotion) { setPlayer(false) }
@@ -237,7 +237,7 @@ struct RecordingShell: View {
                     Button { setPlayer(true) } label: {
                         HStack(spacing: 10) {
                             RecordingArt(url: track.artwork, fileName: track.filename, pixels: 160, fallbackTitle: track.title)
-                                .matchedGeometryEffect(id: "currentCover", in: coverMotion)
+                                .matchedGeometryEffect(id: "currentCover-" + track.id, in: coverMotion)
                                 .frame(width: 45, height: 45)
                                 .clipShape(.rect(cornerRadius: 9))
                             VStack(alignment: .leading, spacing: 3) {
@@ -266,11 +266,10 @@ struct RecordingShell: View {
                 .padding(.horizontal, 9)
                 .frame(height: 60)
                 .modifier(MusicXMiniPlayerMaterial())
-                .environment(\.colorScheme, .light)
                 .foregroundStyle(Color.primary)
                 .overlay(alignment: .bottomLeading) {
                     GeometryReader { geometry in
-                        Capsule().fill(Color.indigo).frame(width: geometry.size.width * (player.duration > 0 ? min(1, max(0, player.position / player.duration)) : 0), height: 2)
+                        Capsule().fill(tab == .profile ? Color.white.opacity(0.8) : Color.indigo).frame(width: geometry.size.width * (PlaybackDuration.valid(player.duration).map { min(1, max(0, player.position / $0)) } ?? 0), height: 2)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }.padding(.horizontal, 13).allowsHitTesting(false)
                 }
@@ -283,6 +282,7 @@ struct RecordingShell: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 21)
         .padding(.bottom, systemTabHeight + 8)
+        .environment(\.colorScheme, tab == .profile ? .dark : .light)
     }
 
     private func showMix(_ mix: VeloraMix) {
@@ -295,7 +295,7 @@ struct RecordingShell: View {
         switch item {
         case .home:
             VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix)
-        case .deck: VeloraDeck(back: { select(previousMixTab) })
+        case .deck: VeloraDeck(isActive: tab == .deck && !expanded, back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
         case .library: VeloraGrid(open: showMix, manage: { adding = true })
@@ -310,7 +310,7 @@ struct RecordingShell: View {
         if item == .profile { previousProfileTab = tab }
         if item != .home { homeRevealStage = .content }
         visitedTabs.insert(item)
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { tab = item }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { tab = item }
     }
 
     private func setPlayer(_ visible: Bool) {
