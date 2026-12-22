@@ -100,7 +100,7 @@ struct RecordingRecap: View {
         ZStack {
             Color(red: 0.05, green: 0.20, blue: 0.15)
             if let track = data.tracks.first, step == 2 {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title, track: track)
                     .blur(radius: 55).scaleEffect(1.55).opacity(0.66)
             }
             RadialGradient(colors: [.mint.opacity(0.47), .clear, .black.opacity(0.65)],
@@ -130,7 +130,7 @@ struct RecordingRecap: View {
         case 2:
             if let track = data.tracks.first {
                 VStack(alignment: .leading, spacing: 11) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 920, fallbackTitle: track.title)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 920, fallbackTitle: track.title, track: track)
                         .frame(width: width * 0.73, height: width * 0.73).clipShape(.rect(cornerRadius: 26))
                     Text(track.title).font(.system(size: 32, weight: .bold)).tracking(-1.3)
                     Text(track.artist).foregroundStyle(.white.opacity(0.65))

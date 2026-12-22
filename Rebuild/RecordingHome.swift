@@ -329,7 +329,7 @@ struct RecordingHome: View {
             ZStack(alignment: .bottomLeading) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(dialEntries.prefix(12)) { entry in
-                        RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240)
+                        RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240, track: entry.track)
                             .frame(height: geometry.size.width / 3)
                             .clipShape(.rect(cornerRadius: 13))
                     }
@@ -350,7 +350,7 @@ struct RecordingHome: View {
 
     private func speedDialTile(_ entry: CatalogEntry) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240)
+            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 240, track: entry.track)
                 .frame(height: 92).clipShape(.rect(cornerRadius: 12))
             Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -383,7 +383,7 @@ struct RecordingHome: View {
                                 if !matching.isEmpty {
                                     HStack(spacing: 8) {
                                         ForEach(matching.prefix(3)) { entry in
-                                            RecordingArt(url: entry.artwork, pixels: 220)
+                                            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 220, track: entry.track)
                                                 .frame(width: 67, height: 67)
                                                 .clipShape(.rect(cornerRadius: 10))
                                         }
@@ -432,7 +432,7 @@ struct RecordingHome: View {
                     ForEach(shelf.entries.prefix(12)) { entry in
                         RecordingEntryAction(entry: entry) {
                             ZStack(alignment: .topLeading) {
-                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 680)
+                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 680, track: entry.track)
                                 LinearGradient(colors: [.black.opacity(0.72), .clear],
                                                startPoint: .top, endPoint: .center)
                                 Text(entry.title)
@@ -538,7 +538,7 @@ struct RecordingHome: View {
     }
 
     private func playlistArtwork(_ track: Track, size: CGFloat) -> some View {
-        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 360)
+        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 360, track: track)
             .frame(width: size, height: size).clipped()
     }
 
@@ -569,7 +569,7 @@ struct RecordingHome: View {
     private func recapBackdrop(_ primary: Track?) -> some View {
         ZStack {
             if let primary {
-                RecordingArt(url: primary.artwork, fileName: primary.filename, pixels: 270)
+                RecordingArt(url: primary.artwork, fileName: primary.filename, pixels: 270, track: primary)
                     .scaleEffect(1.25).blur(radius: 42)
             }
             LinearGradient(colors: [Color.black.opacity(0.32), Color.black.opacity(0.12), Color.black],
@@ -591,7 +591,7 @@ struct RecordingHome: View {
         return ZStack(alignment: .trailing) {
             ForEach(cards.indices, id: \.self) { rank in
                 let track = cards[rank]
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700, track: track)
                     .frame(width: size.width * 0.53, height: size.width * 0.50)
                     .clipShape(.rect(cornerRadius: 22))
                     .offset(x: CGFloat(rank) * 7, y: CGFloat(rank) * 20)
@@ -618,7 +618,7 @@ struct RecordingHome: View {
 
     private func pageFor(_ entry: CatalogEntry) -> some View {
         ZStack(alignment: .bottomLeading) {
-            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 1200)
+            RecordingArt(url: entry.artwork, fileName: entry.track?.filename, pixels: 1200, track: entry.track)
                 .overlay {
                     LinearGradient(stops: [.init(color: .black.opacity(0.25), location: 0), .init(color: .clear, location: 0.32),
                                            .init(color: .black.opacity(0.45), location: 0.71), .init(color: .black, location: 1)],
@@ -924,7 +924,7 @@ struct RecordingRail: View {
                     ForEach(entries.prefix(15)) { entry in
                         RecordingEntryAction(entry: entry) {
                             VStack(alignment: .leading, spacing: 4) {
-                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename)
+                                RecordingArt(url: entry.artwork, fileName: entry.track?.filename, track: entry.track)
                                     .frame(width: coverSize, height: coverSize)
                                     .clipShape(.rect(cornerRadius: coverSize < 120 ? 18 : 22))
                                 Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -996,10 +996,10 @@ private struct HomeCoverReel: View, Animatable {
             let stride = cell + 12
             let current = track(at: base)
             ZStack {
-                RecordingArt(url: current.artwork, fileName: current.filename, pixels: 270)
+                RecordingArt(url: current.artwork, fileName: current.filename, pixels: 270, track: current)
                     .overlay {
                         let next = track(at: base + 1)
-                        RecordingArt(url: next.artwork, fileName: next.filename, pixels: 270)
+                        RecordingArt(url: next.artwork, fileName: next.filename, pixels: 270, track: next)
                             .opacity(progress)
                     }
                     .scaleEffect(1.22)
@@ -1018,7 +1018,7 @@ private struct HomeCoverReel: View, Animatable {
                         ForEach((base - 1)...(base + 2), id: \.self) { index in
                             let item = track(at: index)
                             let displacement = Double(index) - position
-                            RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560)
+                            RecordingArt(url: item.artwork, fileName: item.filename, pixels: 560, track: item)
                                 .frame(width: cell, height: cell)
                                 .clipShape(.rect(cornerRadius: 26))
                                 .opacity(max(0.46, 1 - abs(displacement) * 0.54))

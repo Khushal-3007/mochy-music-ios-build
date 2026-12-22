@@ -91,7 +91,12 @@ enum PlaylistCSV {
                     album: album, duration: length.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
                     artwork: secureURL(cell(artworkColumn).flatMap(URL.init(string:)))
                 )
-                if let track, library.tracks[track.id] == nil { library.tracks[track.id] = track }
+                if let track {
+                    if library.tracks[track.id] == nil { library.tracks[track.id] = track }
+                    else if library.tracks[track.id]?.artwork == nil {
+                        library.tracks[track.id]?.artwork = track.artwork
+                    }
+                }
             } else {
                 track = nil
                 if title != nil { continue }
@@ -223,7 +228,8 @@ struct SpotifyPlaylistImport {
                   let artist = (row["subtitle"] as? String)?.nonEmpty else { return nil }
             let duration = (row["duration"] as? Double).map { $0 / 1000 }
             return Track(id: uri, source: .metadata, title: title, artist: artist,
-                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
+                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
+                         artwork: artwork(row))
         }
         guard !tracks.isEmpty else { throw ImportError.empty }
         return SpotifyPlaylistImport(name: name, tracks: tracks, skipped: rows.count - tracks.count)
@@ -239,11 +245,37 @@ struct SpotifyPlaylistImport {
             let duration = (row["durationMs"] as? Double).map { $0 / 1000 }
             return Track(id: id, source: .metadata, title: title, artist: row["artist"] as? String ?? "",
                          album: row["album"] as? String,
-                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
+                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
+                         artwork: artwork(row))
         }
         guard !tracks.isEmpty else { throw ImportError.empty }
         return SpotifyPlaylistImport(name: name, tracks: tracks,
                                      skipped: (payload["skipped"] as? Int ?? 0) + rows.count - tracks.count)
+    }
+
+    private static func artwork(_ row: [String: Any]) -> URL? {
+        // Embed, GraphQL and Web API payloads use different names for the track's cover.
+        func image(_ value: Any?) -> URL? {
+            if let raw = value as? String {
+                let address = raw.hasPrefix("spotify:image:")
+                    ? "https://i.scdn.co/image/" + String(raw.dropFirst("spotify:image:".count)) : raw
+                return secureURL(URL(string: address))
+            }
+            if let images = value as? [[String: Any]] {
+                let ordered = images.sorted { ($0["width"] as? Int ?? 0) > ($1["width"] as? Int ?? 0) }
+                return ordered.lazy.compactMap { image($0) }.first
+            }
+            if let fields = value as? [String: Any] {
+                for key in ["url", "uri", "sources", "images", "coverArt"] {
+                    if let result = image(fields[key]) { return result }
+                }
+            }
+            return nil
+        }
+        for key in ["artwork", "image", "images", "coverArt", "albumOfTrack", "album"] {
+            if let result = image(row[key]) { return result }
+        }
+        return nil
     }
 
     enum ImportError: LocalizedError {

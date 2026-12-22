@@ -109,8 +109,11 @@ final class Library: ObservableObject {
         guard !source.tracks.isEmpty else { throw SpotifyPlaylistImport.ImportError.empty }
         let playlist = Playlist(name: source.name, tracks: source.tracks.map(\.id), imported: true)
         guard change({ store in
-            for track in source.tracks where store.tracks[track.id] == nil {
-                store.tracks[track.id] = track
+            for track in source.tracks {
+                if store.tracks[track.id] == nil { store.tracks[track.id] = track }
+                else if store.tracks[track.id]?.artwork == nil {
+                    store.tracks[track.id]?.artwork = track.artwork
+                }
             }
             if liked {
                 var existing = Set(store.liked)

@@ -42,6 +42,7 @@ private struct CoverProgressCurve: Shape {
 
 struct RecordingCoverView: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
     @EnvironmentObject private var library: Library
 
     let track: Track
@@ -63,13 +64,13 @@ struct RecordingCoverView: View {
             let height = proxy.size.height
             let artHeight = height * 0.57
             let duration = PlaybackDuration.valid(player.duration)
-            let progress = duration.map { min(max((scrub ?? player.position) / $0, 0), 1) } ?? 0
+            let progress = duration.map { min(max((scrub ?? playbackClock.position) / $0, 0), 1) } ?? 0
             let isLiked = library.data.liked.contains(track.id)
 
             ZStack(alignment: .top) {
                 Color.black
 
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title, track: track)
                     .frame(width: width, height: height)
                     .scaleEffect(1.3)
                     .blur(radius: 50)
@@ -83,7 +84,7 @@ struct RecordingCoverView: View {
 
                 // Curved cover artwork
                 ZStack(alignment: .top) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1200, fallbackTitle: track.title)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1200, fallbackTitle: track.title, track: track)
                         .frame(width: width, height: artHeight)
                         .clipShape(CoverArcShape())
                         .onLongPressGesture { openStyles() }
@@ -115,20 +116,20 @@ struct RecordingCoverView: View {
                             scrubOccurrence = nil
                         })
                         .accessibilityLabel("Playback position")
-                        .accessibilityValue(duration.map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
+                        .accessibilityValue(duration.map { clock(scrub ?? playbackClock.position) + " of " + clock($0) } ?? "Duration unavailable")
                         .accessibilityIdentifier("rebuild-cover-seek")
                         .accessibilityAdjustableAction { direction in
                             guard duration != nil else { return }
                             switch direction {
-                            case .increment: player.seek(player.position + 5)
-                            case .decrement: player.seek(player.position - 5)
+                            case .increment: player.seek(playbackClock.position + 5)
+                            case .decrement: player.seek(playbackClock.position - 5)
                             @unknown default: break
                             }
                         }
 
                     // Time labels at left and right ends of the curve
                     HStack {
-                        Text(clock(scrub ?? player.position))
+                        Text(clock(scrub ?? playbackClock.position))
                             .offset(y: artHeight * 0.96 + 8)
                         Spacer()
                         Text(duration.map(clock) ?? "—")

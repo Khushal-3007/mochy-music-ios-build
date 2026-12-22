@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordingPlayer: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turntableReview = ProcessInfo.processInfo.environment["MOCHY_TURNTABLE_REVIEW"] == "1"
@@ -221,7 +222,7 @@ struct RecordingPlayer: View {
     private var playerBackdrop: some View {
         ZStack {
             Color.black
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title, track: track)
             .scaleEffect(1.25).blur(radius: 45).saturation(1.15)
             .overlay {
                 LinearGradient(colors: [.black.opacity(0.10), .black.opacity(0.26), .black.opacity(0.42)],
@@ -236,7 +237,7 @@ struct RecordingPlayer: View {
             if style == .turntable {
                 ZStack(alignment: .topTrailing) {
                     TimelineView(.animation(paused: !player.playing || reduceMotion)) { _ in
-                        let angle = reduceMotion ? 0 : (player.position.truncatingRemainder(dividingBy: 1.8) / 1.8) * 360
+                        let angle = reduceMotion ? 0 : (playbackClock.position.truncatingRemainder(dividingBy: 1.8) / 1.8) * 360
                         let size = min(width * 0.84, height * 0.89)
                         ZStack {
                             Circle().fill(Color(white: 0.045))
@@ -244,7 +245,7 @@ struct RecordingPlayer: View {
                                 Circle().strokeBorder(.white.opacity(0.05), lineWidth: 1)
                                     .padding(CGFloat(7 + ring * 4))
                             }
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700, fallbackTitle: track.title)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 700, fallbackTitle: track.title, track: track)
                                 .frame(width: size * 0.59, height: size * 0.59).clipShape(Circle())
                             Circle().fill(.black).frame(width: 6, height: 6)
                         }
@@ -258,7 +259,7 @@ struct RecordingPlayer: View {
                         .allowsHitTesting(false)
                 }.padding(.leading, 12)
             } else {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1300, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 1300, fallbackTitle: track.title, track: track)
                     .matchedGeometryEffect(id: "currentCover-" + track.id, in: coverMotion)
                     .frame(width: width, height: height)
                     .clipShape(.rect(bottomLeadingRadius: style == .cover ? 55 : 0, bottomTrailingRadius: style == .cover ? 55 : 0))
@@ -328,14 +329,14 @@ struct RecordingPlayer: View {
 
     private var activeLyricText: String? {
         guard lyricTrackID == track.id else { return nil }
-        let time = player.position - timingOffset
+        let time = playbackClock.position - timingOffset
         guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx) else { return nil }
         return lyrics.lines[idx].text
     }
 
     private var nextLyricText: String? {
         guard lyricTrackID == track.id else { return nil }
-        let time = player.position - timingOffset
+        let time = playbackClock.position - timingOffset
         guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx + 1) else { return nil }
         return lyrics.lines[idx + 1].text
     }

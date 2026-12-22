@@ -227,8 +227,12 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
     if ((String(uri).startsWith("spotify:track:") || local) && typeof value.name === "string") {
       const artists = value.artists?.items || value.artists || [];
       const artist = Array.isArray(artists) ? artists.map(a => a.profile?.name || a.data?.profile?.name || a.name).filter(Boolean).join(", ") : "";
+      const album = value.albumOfTrack || value.album || {};
+      const images = album.coverArt?.sources || album.images || value.coverArt?.sources || value.images || [];
+      const artwork = Array.isArray(images) ? [...images].sort((a, b) => (b.width || 0) - (a.width || 0)).find(a => a.url)?.url : undefined;
       out.push({uri, title:value.name, artist:artist || value.artistName || "",
         album:value.albumOfTrack?.name || value.album?.name || value.albumName || "",
+        artwork:artwork || "",
         durationMs:value.trackDuration?.totalMilliseconds || value.duration?.totalMilliseconds ||
           value.localTrackDuration?.totalMilliseconds || value.duration_ms || 0});
       return;

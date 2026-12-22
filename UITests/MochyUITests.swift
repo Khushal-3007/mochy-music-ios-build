@@ -3,6 +3,26 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXPlaybackNavigation() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_RESTORE_TEST"] = "1"
+        app.launch()
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Home audio")).firstMatch
+        guard play.waitForExistence(timeout: 25) else { XCTFail("Fixture unavailable"); return }
+        play.tap()
+        let open = app.buttons["Open player"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        for (tab, target) in [("search", "rebuild-search"), ("library", "velora-grid-search"), ("home", "velora-feature-")] {
+            app.descendants(matching: .any)["rebuild-tab-" + tab].firstMatch.tap()
+            let item = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", target)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 8))
+            XCTAssertTrue(open.exists)
+            capture("Playing across " + tab, app)
+        }
+    }
+
+    @MainActor
     func testMusicXRestoresPausedQueue() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
@@ -351,14 +371,20 @@ final class MochyUITests: XCTestCase {
         let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND identifier != %@", "velora-feature-", "velora-feature-saved")).firstMatch
         let ready = live.waitForExistence(timeout: 40)
         guard ready else { XCTFail("No online mix returned"); return }
+        Thread.sleep(forTimeInterval: 6)
+        capture("Live Home artwork", app)
         live.tap()
         let play = app.buttons["deck-play"]
         let opened = play.waitForExistence(timeout: 30)
         XCTAssertTrue(opened, "No tracks in first online mix")
+        Thread.sleep(forTimeInterval: 4)
+        capture("Live mix artwork", app)
         app.buttons["rebuild-tab-library"].tap()
         let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid-")).firstMatch
         let hasAlbum = tile.waitForExistence(timeout: 30)
         guard hasAlbum else { XCTFail("No live albums"); return }
+        Thread.sleep(forTimeInterval: 4)
+        capture("Live album grid artwork", app)
         tile.tap()
         XCTAssertTrue(play.waitForExistence(timeout: 30))
     }

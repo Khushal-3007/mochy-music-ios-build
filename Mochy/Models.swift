@@ -634,10 +634,11 @@ final class TTMLLyrics: NSObject, XMLParserDelegate {
 // The Android thumbnail resize rules request the original provider's larger rendition.
 enum ArtworkRenditions {
     static func candidates(_ original: URL, pixels: Int) -> [URL] {
-        guard pixels >= 240, let host = original.host?.lowercased(),
+        guard let host = original.host?.lowercased(),
               var parts = URLComponents(url: original, resolvingAgainstBaseURL: false) else { return [original] }
         let path = parts.percentEncodedPath
         if host == "i.ytimg.com" {
+            guard pixels >= 240 else { return [original] }
             let upgraded = pixels >= 900 ? "maxresdefault.jpg" : "hqdefault.jpg"
             parts.percentEncodedPath = path.replacingOccurrences(
                 of: #"/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\.jpg$"#,

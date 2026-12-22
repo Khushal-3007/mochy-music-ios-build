@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordingIpodView: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
 
     let track: Track
     let safeArea: EdgeInsets
@@ -71,7 +72,7 @@ struct RecordingIpodView: View {
 
     private func ipodScreen(width: CGFloat) -> some View {
         let duration = PlaybackDuration.valid(player.duration)
-        let current = scrub ?? player.position
+        let current = scrub ?? playbackClock.position
         let progress = duration.map { min(max(current / $0, 0), 1) } ?? 0
         let remaining = duration.map { max(0, $0 - current) }
 
@@ -125,14 +126,14 @@ struct RecordingIpodView: View {
             // Main content area: 3D tilted cover art + reflection on left, metadata on right
             HStack(spacing: 14) {
                 VStack(spacing: 0) {
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 480, fallbackTitle: track.title)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 480, fallbackTitle: track.title, track: track)
                         .frame(width: 118, height: 118)
                         .clipShape(.rect(cornerRadius: 2))
                         .shadow(color: .black.opacity(0.22), radius: 6, y: 4)
                         .rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
 
                     // Subtle mirror reflection
-                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title)
+                    RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title, track: track)
                         .frame(width: 118, height: 26)
                         .scaleEffect(y: -1)
                         .clipped()
@@ -221,8 +222,8 @@ struct RecordingIpodView: View {
                 .accessibilityAdjustableAction { direction in
                     guard duration != nil else { return }
                     switch direction {
-                    case .increment: player.seek(player.position + 5)
-                    case .decrement: player.seek(player.position - 5)
+                    case .increment: player.seek(playbackClock.position + 5)
+                    case .decrement: player.seek(playbackClock.position - 5)
                     @unknown default: break
                     }
                 }
@@ -271,7 +272,7 @@ struct RecordingIpodView: View {
                             var delta = angle - prev
                             if delta > .pi { delta -= 2 * .pi }
                             if delta < -.pi { delta += 2 * .pi }
-                            let base = scrub ?? player.position
+                            let base = scrub ?? playbackClock.position
                             scrub = min(max(base + (delta / (2 * .pi)) * 40.0, 0), duration)
                         }
                         lastWheelAngle = angle

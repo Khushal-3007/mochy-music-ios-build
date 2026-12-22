@@ -3,6 +3,12 @@ import AudioToolbox
 import MediaPlayer
 import UIKit
 
+/// Playback time changes independently of track, queue and transport state.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published fileprivate(set) var position: Double = 0
+}
+
 @MainActor
 final class Player: ObservableObject {
     enum RepeatMode: String, CaseIterable { case off, all, one }
@@ -16,7 +22,13 @@ final class Player: ObservableObject {
     @Published private(set) var queue: [Track] = []
     private var queueOccurrenceIDs: [UUID] = []
     @Published private(set) var index: Int?
-    @Published private(set) var position: Double = 0
+    let playbackClock = PlaybackClock()
+    private(set) var position: Double {
+        get { playbackClock.position }
+        set {
+            if playbackClock.position != newValue { playbackClock.position = newValue }
+        }
+    }
     @Published private(set) var duration: Double = 0
     @Published private(set) var recordingID: String?
     @Published private(set) var streamCodec: String?

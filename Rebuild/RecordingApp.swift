@@ -42,6 +42,7 @@ struct MochyRebuildApp: App {
             }
             .environmentObject(library)
             .environmentObject(player)
+            .environmentObject(player.playbackClock)
         }
     }
 }
@@ -236,7 +237,7 @@ struct RecordingShell: View {
                 HStack(spacing: 8) {
                     Button { setPlayer(true) } label: {
                         HStack(spacing: 10) {
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 160, fallbackTitle: track.title)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 160, fallbackTitle: track.title, track: track)
                                 .matchedGeometryEffect(id: "currentCover-" + track.id, in: coverMotion)
                                 .frame(width: 45, height: 45)
                                 .clipShape(.rect(cornerRadius: 9))
@@ -268,10 +269,9 @@ struct RecordingShell: View {
                 .modifier(MusicXMiniPlayerMaterial())
                 .foregroundStyle(Color.primary)
                 .overlay(alignment: .bottomLeading) {
-                    GeometryReader { geometry in
-                        Capsule().fill(tab == .profile ? Color.white.opacity(0.8) : Color.indigo).frame(width: geometry.size.width * (PlaybackDuration.valid(player.duration).map { min(1, max(0, player.position / $0)) } ?? 0), height: 2)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                    }.padding(.horizontal, 13).allowsHitTesting(false)
+                    RecordingMiniProgress(duration: player.duration, color: tab == .profile ? Color.white.opacity(0.8) : Color.indigo)
+                        .padding(.horizontal, 13)
+                        .allowsHitTesting(false)
                 }
                 .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                     if value.translation.height < -22 { setPlayer(true) }
@@ -353,17 +353,34 @@ struct RecordingShell: View {
     }
 }
 
+private struct RecordingMiniProgress: View {
+    @EnvironmentObject private var playbackClock: PlaybackClock
+    let duration: Double
+    let color: Color
+
+    var body: some View {
+        let fraction = PlaybackDuration.valid(duration).map { min(1, max(0, playbackClock.position / $0)) } ?? 0
+        GeometryReader { geometry in
+            Capsule().fill(color)
+                .frame(width: geometry.size.width * fraction, height: 2)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+}
+
 struct RecordingArt: View {
     @EnvironmentObject private var library: Library
     var url: URL?
     var fileName: String? = nil
     var pixels = 500
     var fallbackTitle: String? = nil
+    var track: Track? = nil
     @State private var image: UIImage?
     @State private var imageKey: String?
 
     private var key: String? {
-        [fileName, url?.absoluteString].compactMap { $0 }.joined(separator: "|").nonEmpty
+        [fileName, url?.absoluteString, track?.id, String(ArtworkLoader.renditionSize(pixels))]
+            .compactMap { $0 }.joined(separator: "|")
     }
 
     var body: some View {
@@ -374,7 +391,7 @@ struct RecordingArt: View {
                     Image(uiImage: image)
                         .resizable().scaledToFill()
                         .frame(width: bounds.size.width, height: bounds.size.height)
-                } else if let title = fallbackTitle?.nonEmpty {
+                } else if let title = fallbackTitle?.nonEmpty ?? track?.title.nonEmpty {
                     MusicXGeneratedCover(title: title)
                 } else {
                     Image(systemName: "music.note").foregroundStyle(.white.opacity(0.5))
@@ -387,10 +404,12 @@ struct RecordingArt: View {
             let requested = key
             let result: UIImage?
             if let fileName, let cover = library.fileURL(fileName + ".cover"),
-               let local = UIImage(contentsOfFile: cover.path) {
+               let local = await ArtworkLoader.image(for: cover, pixels: pixels) {
                 result = local
-            } else if let url {
-                result = await ArtworkLoader.image(for: url, pixels: pixels)
+            } else if let url, let remote = await ArtworkLoader.image(for: url, pixels: pixels) {
+                result = remote
+            } else if let track {
+                result = await ArtworkLoader.image(for: track, pixels: pixels)
             } else {
                 result = nil
             }

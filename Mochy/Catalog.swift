@@ -492,10 +492,9 @@ enum Catalog {
             let first = textRuns(item["longBylineText"] ?? item["shortBylineText"]).first
             let artist = first?["text"] as? String ?? ""
             let artistID = ((first?["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String
-            let image = (item["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
             return Track(id: "yt:\(id)", source: .youtube, title: title, artist: artist,
                          duration: duration(displayText(item["lengthText"])),
-                         artwork: largestArtwork(image), artistID: artistID)
+                         artwork: artwork(item) ?? youtubeThumbnail(id), artistID: artistID)
         }
     }
 
@@ -542,8 +541,14 @@ enum Catalog {
     private static func artwork(_ item: [String: Any]) -> URL? {
         let container = (item["thumbnail"] ?? item["thumbnailRenderer"]) as? [String: Any]
         let renderer = container?["musicThumbnailRenderer"] as? [String: Any]
-        let thumbnails = (renderer?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
-        return largestArtwork(thumbnails)
+        let nested = (renderer?["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]]
+        let direct = container?["thumbnails"] as? [[String: Any]]
+        return largestArtwork(nested) ?? largestArtwork(direct)
+    }
+
+    static func youtubeThumbnail(_ videoID: String) -> URL? {
+        guard let id = youtubeID(videoID) else { return nil }
+        return URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")
     }
 
     private static func largestArtwork(_ thumbnails: [[String: Any]]?) -> URL? {
@@ -593,7 +598,7 @@ enum Catalog {
         let timeRuns = (item["fixedColumns"] as? [[String: Any]] ?? []).flatMap(runs) + details
         let time = timeRuns.compactMap { $0["text"] as? String }.compactMap(duration).last
         return Track(id: "yt:\(id)", source: .youtube, title: title, artist: artist,
-                     album: detail("MPRE").first, duration: time, artwork: artwork(item), artistID: artistID)
+                     album: detail("MPRE").first, duration: time, artwork: artwork(item) ?? youtubeThumbnail(id), artistID: artistID)
     }
 
     static func stream(for track: Track, excluding: Set<URL> = []) async throws -> URL {

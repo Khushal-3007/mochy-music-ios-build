@@ -93,7 +93,7 @@ private struct VeloraCover: View {
     let title: String
 
     var body: some View {
-        RecordingArt(url: cover, fileName: song?.filename, pixels: 800, fallbackTitle: title)
+        RecordingArt(url: cover, fileName: song?.filename, pixels: 800, fallbackTitle: title, track: song)
     }
 }
 

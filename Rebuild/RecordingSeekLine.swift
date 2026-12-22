@@ -3,6 +3,7 @@ import SwiftUI
 /// Shared timeline for Now Playing and the lyrics transport.
 struct RecordingSeekLine: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
     let barIdentifier: String
     let elapsedIdentifier: String
     var spacing: CGFloat = 3
@@ -15,7 +16,7 @@ struct RecordingSeekLine: View {
         VStack(spacing: spacing) {
             flagshipSeek
             HStack {
-                Text(clock(scrub ?? player.position)).accessibilityIdentifier(elapsedIdentifier)
+                Text(clock(scrub ?? playbackClock.position)).accessibilityIdentifier(elapsedIdentifier)
                 Spacer()
                 Text(PlaybackDuration.valid(player.duration).map(clock) ?? "—")
             }.font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -38,7 +39,7 @@ struct RecordingSeekLine: View {
     private var flagshipSeek: some View {
         GeometryReader { bar in
             let duration = PlaybackDuration.valid(player.duration)
-            let fraction = duration.map { min(1, max(0, (scrub ?? player.position) / $0)) } ?? 0
+            let fraction = duration.map { min(1, max(0, (scrub ?? playbackClock.position) / $0)) } ?? 0
             let width = max(1, bar.size.width - 7)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.23)).frame(height: 5)
@@ -70,13 +71,13 @@ struct RecordingSeekLine: View {
         .frame(height: 44)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Playback position")
-        .accessibilityValue(PlaybackDuration.valid(player.duration).map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
+        .accessibilityValue(PlaybackDuration.valid(player.duration).map { clock(scrub ?? playbackClock.position) + " of " + clock($0) } ?? "Duration unavailable")
         .accessibilityIdentifier(barIdentifier)
         .accessibilityAdjustableAction { direction in
             guard PlaybackDuration.valid(player.duration) != nil else { return }
             switch direction {
-            case .increment: player.seek(player.position + 5)
-            case .decrement: player.seek(player.position - 5)
+            case .increment: player.seek(playbackClock.position + 5)
+            case .decrement: player.seek(playbackClock.position - 5)
             @unknown default: break
             }
         }

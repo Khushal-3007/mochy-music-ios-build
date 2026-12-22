@@ -4,6 +4,7 @@ import SwiftUI
 /// backdrop, stacked trailing action controls, and bottom next-song deck.
 struct RecordingLyricsPage: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -48,7 +49,7 @@ struct RecordingLyricsPage: View {
         }
     }
 
-    private var time: Double { player.position - timingOffset }
+    private var time: Double { playbackClock.position - timingOffset }
     private var active: Int? { lyrics.activeIndex(at: time) }
     private var liked: Bool { library.data.liked.contains(track.id) }
 
@@ -74,7 +75,7 @@ struct RecordingLyricsPage: View {
     private var header: some View {
         HStack(spacing: 16) {
             Button(action: back) {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 220, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 220, fallbackTitle: track.title, track: track)
                     .frame(width: 56, height: 56)
                     .clipShape(.rect(cornerRadius: 10))
                     .matchedGeometryEffect(id: "lyricsHeaderArt", in: cover)
@@ -356,7 +357,7 @@ struct RecordingLyricsPage: View {
         return Button(action: openQueue) {
             HStack(spacing: 10) {
                 if let item = next.track {
-                    RecordingArt(url: item.artwork, fileName: item.filename, pixels: 160, fallbackTitle: item.title)
+                    RecordingArt(url: item.artwork, fileName: item.filename, pixels: 160, fallbackTitle: item.title, track: item)
                         .frame(width: 28, height: 28)
                         .clipShape(.rect(cornerRadius: 8))
                 } else {

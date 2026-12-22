@@ -613,7 +613,7 @@ struct RecordingLibrary: View {
                 }
                 Spacer()
                 if let cover {
-                    RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180, fallbackTitle: cover.title)
+                    RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180, fallbackTitle: cover.title, track: cover)
                         .frame(width: 56, height: 40).clipShape(.rect(cornerRadius: 9))
                         .rotationEffect(.degrees(-8)).offset(x: 9, y: 10)
                 }
@@ -943,7 +943,7 @@ struct RecordingTrackLabel: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title, track: track)
                 .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)

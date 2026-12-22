@@ -3,6 +3,7 @@ import SwiftUI
 /// Turntable player layout matching Android TurntableArt.kt, TurntableArm.kt, and TurntableControls.kt.
 struct RecordingTurntableView: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var playbackClock: PlaybackClock
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -23,7 +24,7 @@ struct RecordingTurntableView: View {
     private var liked: Bool { library.data.liked.contains(track.id) }
     private var progress: Double {
         guard let dur = PlaybackDuration.valid(player.duration) else { return 0 }
-        return min(1, max(0, (dragProgress ?? player.position) / dur))
+        return min(1, max(0, (dragProgress ?? playbackClock.position) / dur))
     }
 
     var body: some View {
@@ -130,7 +131,7 @@ struct RecordingTurntableView: View {
         let artSize = diameter * 0.526
 
         return TimelineView(.animation(paused: !player.playing || reduceMotion)) { _ in
-            let angle = reduceMotion ? 0 : (player.position.truncatingRemainder(dividingBy: 1.8) / 1.8) * 360
+            let angle = reduceMotion ? 0 : (playbackClock.position.truncatingRemainder(dividingBy: 1.8) / 1.8) * 360
             ZStack {
                 Circle()
                     .fill(Color(red: 0.04, green: 0.04, blue: 0.045))
@@ -155,7 +156,7 @@ struct RecordingTurntableView: View {
                     )
 
                 // Center album label
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 800, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 800, fallbackTitle: track.title, track: track)
                     .frame(width: artSize, height: artSize)
                     .clipShape(Circle())
                     .overlay { Circle().strokeBorder(.black.opacity(0.45), lineWidth: 1.5) }
@@ -308,8 +309,8 @@ struct RecordingTurntableView: View {
         .accessibilityAdjustableAction { direction in
             guard PlaybackDuration.valid(player.duration) != nil else { return }
             switch direction {
-            case .increment: player.seek(player.position + 5)
-            case .decrement: player.seek(player.position - 5)
+            case .increment: player.seek(playbackClock.position + 5)
+            case .decrement: player.seek(playbackClock.position - 5)
             @unknown default: break
             }
         }

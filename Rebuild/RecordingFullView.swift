@@ -50,7 +50,7 @@ struct RecordingFullView: View {
                     // Top bar (watermark artwork when hidden, full title + buttons when visible)
                     VStack(spacing: 0) {
                         HStack(alignment: .center, spacing: 14) {
-                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title)
+                            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 240, fallbackTitle: track.title, track: track)
                                 .frame(width: 48, height: 48)
                                 .clipShape(.rect(cornerRadius: 12))
                                 .scaleEffect(controlsShown ? 1.0 : (28.0 / 48.0), anchor: .topLeading)
@@ -215,7 +215,7 @@ struct RecordingFullView: View {
     private func backdrop(width: CGFloat, height: CGFloat) -> some View {
         ZStack {
             Color.black
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title, track: track)
                 .frame(width: width, height: height)
                 .scaleEffect(1.25)
                 .blur(radius: 45)

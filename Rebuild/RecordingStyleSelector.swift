@@ -266,7 +266,7 @@ struct RecordingStyleSelector: View {
     private var backdrop: some View {
         ZStack {
             Color.black
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title, track: track)
                 .scaleEffect(1.25)
                 .blur(radius: 45)
                 .saturation(1.15)
@@ -284,7 +284,7 @@ struct RecordingStyleSelector: View {
         ZStack {
             backdrop
             VStack(spacing: 0) {
-                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900, fallbackTitle: track.title)
+                RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900, fallbackTitle: track.title, track: track)
                     .frame(width: width, height: min(width * 1.30 + safeArea.top, height * 0.62))
                     .clipShape(.rect(bottomLeadingRadius: cornerRadius, bottomTrailingRadius: cornerRadius))
                     .mask {

@@ -74,7 +74,7 @@ struct RecordingBedsideView: View {
         let isLiked = library.data.liked.contains(track.id)
 
         return ZStack(alignment: .bottom) {
-            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900, fallbackTitle: track.title)
+            RecordingArt(url: track.artwork, fileName: track.filename, pixels: 900, fallbackTitle: track.title, track: track)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay {
                     LinearGradient(
