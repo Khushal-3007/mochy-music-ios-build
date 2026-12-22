@@ -985,7 +985,7 @@ struct NowPlayingScreen: View {
                     Button("Repeat \(player.repeatMode.rawValue)") { cycleRepeat() }
                     Button("Sleep timer") { sleep = true }
                     Menu("Playback speed") {
-                        ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { rate in
+                        ForEach(Player.supportedSpeeds, id: \.self) { rate in
                             Button(rate.formatted() + "×") { player.speed = rate }
                         }
                     }

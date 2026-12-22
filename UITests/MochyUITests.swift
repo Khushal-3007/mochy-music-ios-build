@@ -272,6 +272,12 @@ final class MochyUITests: XCTestCase {
             audio.tap()
             XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 8))
             capture("12 Audio Lab", app)
+            let rate = app.buttons["musicx-speed-1.5"]
+            XCTAssertTrue(rate.waitForExistence(timeout: 8))
+            rate.tap()
+            XCTAssertEqual(app.staticTexts["musicx-current-playback-speed"].label, "1.5×")
+            capture("13 Playback speed", app)
+            app.buttons["musicx-speed-1.0"].tap()
         } else { XCTFail("Audio Lab could not be reached") }
     }
 
@@ -763,10 +769,10 @@ final class MochyUITests: XCTestCase {
         app.launch()
         app.buttons["rebuild-tab-profile"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-profile-screen"].waitForExistence(timeout: 15))
-        let profileCode = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "PROFILE USR#")).firstMatch
+        let profileCode = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "LOCAL PROFILE USR#")).firstMatch
         XCTAssertTrue(profileCode.waitForExistence(timeout: 5))
         let originalCode = profileCode.label
-        XCTAssertTrue(originalCode.range(of: #"^PROFILE USR#[0-9A-F]{12}$"#, options: .regularExpression) != nil)
+        XCTAssertTrue(originalCode.range(of: #"^LOCAL PROFILE USR#[0-9A-F]{12}$"#, options: .regularExpression) != nil)
         app.terminate()
         app.launch()
         app.buttons["rebuild-tab-profile"].tap()
@@ -811,14 +817,12 @@ final class MochyUITests: XCTestCase {
         XCTAssertTrue(audioLabBtn.waitForExistence(timeout: 5))
         audioLabBtn.tap()
         XCTAssertTrue(app.descendants(matching: .any)["rebuild-audiolab-screen"].waitForExistence(timeout: 8))
-        app.buttons["Studio"].tap()
-        app.buttons["Original"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Equalizer")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Equalizer"].waitForExistence(timeout: 5))
-        app.buttons["Done"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Audio Effect")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Audio Effect"].waitForExistence(timeout: 5))
-        app.buttons["Done"].tap()
+        app.buttons["musicx-speed-1.5"].tap()
+        XCTAssertEqual(app.staticTexts["musicx-current-playback-speed"].label, "1.5×")
+        app.buttons["musicx-speed-1.0"].tap()
+        XCTAssertEqual(app.staticTexts["musicx-current-playback-speed"].label, "1×")
+        XCTAssertFalse(app.buttons["Studio"].exists)
+        XCTAssertFalse(app.buttons["Equalizer"].exists)
 
         // 4. Open Flagship player, test timeline scrub, play/pause, and Styles Selector switching
         openPlayer.tap()

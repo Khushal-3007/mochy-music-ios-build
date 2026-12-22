@@ -33,8 +33,14 @@ final class Player: ObservableObject {
     @Published var repeatMode = RepeatMode.off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode") }
     }
+    static let supportedSpeeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
     @Published var speed: Float = 1 {
-        didSet { if wantsPlay && engine.currentItem != nil { engine.rate = speed }; updateNowPlaying() }
+        didSet {
+            if !Self.supportedSpeeds.contains(speed) { speed = 1 }
+            UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+            if wantsPlay && engine.currentItem != nil { engine.rate = speed }
+            updateNowPlaying()
+        }
     }
 
     var track: Track? { index.flatMap { queue.indices.contains($0) ? queue[$0] : nil } }
@@ -86,6 +92,8 @@ final class Player: ObservableObject {
         autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true
         shuffle = UserDefaults.standard.bool(forKey: "shuffle")
         repeatMode = UserDefaults.standard.string(forKey: "repeatMode").flatMap(RepeatMode.init(rawValue:)) ?? .off
+        let savedSpeed = UserDefaults.standard.float(forKey: "playbackSpeed")
+        speed = Self.supportedSpeeds.contains(savedSpeed) ? savedSpeed : 1
         let restored = library.data.queue.enumerated().compactMap { offset, id in
             library.data.tracks[id].map { (offset, $0) }
         }

@@ -24,7 +24,7 @@ struct RecordingRecapData {
 
     var minutes: Int { Int(max(0, min(seconds / 60, Double(Int32.max)))) }
     var summary: String {
-        var lines = ["My \(title) Mochy recap"]
+        var lines = ["My \(title) Music X recap"]
         if seconds > 0 { lines.append("\(minutes) minutes listened") }
         lines.append(contentsOf: tracks.prefix(5).map { "\($0.title) — \($0.artist)" })
         return lines.joined(separator: "\n")
@@ -183,7 +183,7 @@ struct RecordingScratchCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(revealed ? "Verified" : "Scratch!")
+            Text(revealed ? "Your recap is ready" : "Scratch to reveal")
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(revealed ? Color.green : .white)
             GeometryReader { geometry in
@@ -213,6 +213,8 @@ struct RecordingScratchCard: View {
             }.frame(height: 138)
             if revealed {
                 Button("Open recap") { board = true }.buttonStyle(.borderedProminent)
+            } else {
+                Button("Reveal recap") { reveal() }.buttonStyle(.borderedProminent)
             }
         }
         .padding(20)
