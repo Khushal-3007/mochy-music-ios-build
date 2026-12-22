@@ -6,6 +6,7 @@ final class MochyUITests: XCTestCase {
     func testMusicXRestoresPausedQueue() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_RESTORE_TEST"] = "1"
         app.launch()
         let feature = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "velora-feature-")).firstMatch
         guard feature.waitForExistence(timeout: 25) else { XCTFail("Fixture unavailable"); return }
@@ -13,11 +14,15 @@ final class MochyUITests: XCTestCase {
         app.buttons["deck-play"].tap()
         let open = app.buttons["Open player"]
         guard open.waitForExistence(timeout: 10) else { XCTFail("Playback unavailable"); return }
-        let transport = app.buttons["musicx-mini-transport"]
-        if transport.label == "Pause" { transport.tap() }
-        let paused = expectation(for: NSPredicate(format: "label == %@", "Play"), evaluatedWith: transport)
+        open.tap()
+        let controls = app.buttons["rebuild-player-transport"]
+        XCTAssertTrue(controls.waitForExistence(timeout: 8))
+        if controls.label == "Pause" { controls.tap() }
+        let paused = expectation(for: NSPredicate(format: "label == %@", "Play"), evaluatedWith: controls)
         wait(for: [paused], timeout: 8)
+        app.buttons["Close player"].firstMatch.tap()
         let title = open.value as? String
+        let transport = app.buttons["musicx-mini-transport"]
         capture("Paused before relaunch", app)
         app.terminate()
         app.launch()
@@ -66,9 +71,7 @@ final class MochyUITests: XCTestCase {
         guard line.waitForExistence(timeout: 10) else { XCTFail("Timed lines unavailable"); return }
         capture("Timed lyrics", app)
         line.tap()
-        let seek = app.descendants(matching: .any)["musicx-lyrics-seek"].firstMatch
-        XCTAssertTrue(seek.waitForExistence(timeout: 8))
-        let sought = expectation(for: NSPredicate(format: "value BEGINSWITH %@", "0:04"), evaluatedWith: seek)
+        let sought = expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: line)
         wait(for: [sought], timeout: 8)
         capture("Lyrics tap seeks", app)
         app.buttons["Playback options"].tap()

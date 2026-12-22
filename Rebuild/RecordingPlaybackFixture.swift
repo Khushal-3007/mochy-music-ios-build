@@ -98,7 +98,7 @@ enum RecordingPlaybackFixture {
         for number in 1...6 {
             try Task.checkCancellation()
             let track = try await createRecording("Home audio \(number)", frequency: Double(200 + number * 50),
-                                                  durationSeconds: 28, sampleRate: 16_000, library: library)
+                                                  durationSeconds: ProcessInfo.processInfo.environment["MUSICX_RESTORE_TEST"] == "1" ? 120 : 28, sampleRate: 16_000, library: library)
             tracks.append(track)
         }
         return tracks
