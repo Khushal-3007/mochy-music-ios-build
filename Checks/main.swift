@@ -276,3 +276,9 @@ let spotifyHTML = """
 let spotifyImport = try! SpotifyPlaylistImport.parse(spotifyHTML, expectedID: spotifyID)
 verify(spotifyImport.name == "My mix" && spotifyImport.tracks.count == 2 && spotifyImport.skipped == 1, "Import Spotify metadata and preserve order")
 verify(spotifyImport.tracks.first?.duration == 123, "Convert Spotify milliseconds")
+
+let likedPayload: [String: Any] = ["name": "Liked Songs", "liked": true, "skipped": 1,
+    "tracks": [["uri": "spotify:track:abc", "title": "Loved song", "artist": "Artist", "album": "Release", "durationMs": 180000],
+               ["uri": "spotify:track:def", "title": "Second", "artist": "Artist", "durationMs": 120000]]]
+let likedImport = try! SpotifyPlaylistImport.accountPayload(likedPayload)
+verify(likedImport.name == "Liked Songs" && likedImport.tracks.map(\.id) == ["spotify:track:abc", "spotify:track:def"] && likedImport.skipped == 1, "Authenticated Spotify metadata retains order")

@@ -229,6 +229,23 @@ struct SpotifyPlaylistImport {
         return SpotifyPlaylistImport(name: name, tracks: tracks, skipped: rows.count - tracks.count)
     }
 
+    static func accountPayload(_ payload: [String: Any]) throws -> SpotifyPlaylistImport {
+        guard let name = (payload["name"] as? String)?.nonEmpty,
+              let rows = payload["tracks"] as? [[String: Any]] else { throw ImportError.unavailable }
+        let tracks = rows.compactMap { row -> Track? in
+            guard let id = row["uri"] as? String,
+                  id.hasPrefix("spotify:track:") || id.hasPrefix("spotify:local:"),
+                  let title = (row["title"] as? String)?.nonEmpty else { return nil }
+            let duration = (row["durationMs"] as? Double).map { $0 / 1000 }
+            return Track(id: id, source: .metadata, title: title, artist: row["artist"] as? String ?? "",
+                         album: row["album"] as? String,
+                         duration: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
+        }
+        guard !tracks.isEmpty else { throw ImportError.empty }
+        return SpotifyPlaylistImport(name: name, tracks: tracks,
+                                     skipped: (payload["skipped"] as? Int ?? 0) + rows.count - tracks.count)
+    }
+
     enum ImportError: LocalizedError {
         case invalidLink, unavailable, empty
         var errorDescription: String? {

@@ -3,6 +3,7 @@ import SwiftUI
 struct SpotifyImportSheet: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
+    @State private var accountImport = false
     @State private var link = ""
     @State private var importing = false
     @State private var failure: String?
@@ -14,7 +15,16 @@ struct SpotifyImportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Spotify playlist link") {
+                Section("Your Spotify account") {
+                    Button {
+                        accountImport = true
+                    } label: {
+                        Label("Sign in and import Liked Songs", systemImage: "person.crop.circle")
+                    }.accessibilityIdentifier("spotify-account-import")
+                    Text("Sign in to Spotify to import Liked Songs or a playlist you can access.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Public playlist link") {
                     TextField("https://open.spotify.com/playlist/…", text: $link)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -54,8 +64,15 @@ struct SpotifyImportSheet: View {
                     }
                 }
                 Section {
-                    Text("Import uses the publicly shared track list that Spotify exposes. Private playlists and entries omitted by Spotify are unavailable through a share link. Music X resolves playback using its existing sources.")
+                    Text("Import uses the publicly shared track list that Spotify exposes. Use account import above for Liked Songs and playlists you can access. Music X resolves playback using its existing sources.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .sheet(isPresented: $accountImport) {
+                SpotifyAccountImportView { id in
+                    onImported(id)
+                    accountImport = false
+                    dismiss()
                 }
             }
             .navigationTitle("Import from Spotify")
