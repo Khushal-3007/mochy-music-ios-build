@@ -273,14 +273,13 @@ struct RecordingTurntableView: View {
             .shadow(color: .black.opacity(armHeld ? 0.45 : 0.65), radius: armHeld ? 14 : 7, x: 4, y: 6)
             .allowsHitTesting(false)
         }
-        return artwork.contentShape(Path { path in
+        let hitShape = Path { path in
             path.move(to: CGPoint(x: pivotX, y: pivotY))
             let angle = currentDeg * .pi / 180
             path.addLine(to: CGPoint(x: pivotX + (armLen + headLen) * cos(angle),
                                      y: pivotY + (armLen + headLen) * sin(angle)))
-        }.strokedPath(StrokeStyle(lineWidth: 44, lineCap: .round)))
-        .gesture(
-            DragGesture(minimumDistance: 8)
+        }.strokedPath(StrokeStyle(lineWidth: 44, lineCap: .round))
+        let seekGesture = DragGesture(minimumDistance: 8)
                 .updating($dragging) { _, state, _ in state = true }
                 .onChanged { value in
                     guard !invalidated, let duration = PlaybackDuration.valid(player.duration),
@@ -302,7 +301,7 @@ struct RecordingTurntableView: View {
                     scrubOccurrence = nil
                     armHeld = false
                 }
-        )
+        return artwork.contentShape(hitShape).gesture(seekGesture)
         .accessibilityLabel("Playback position")
         .accessibilityIdentifier("rebuild-turntable-seek")
         .accessibilityValue(PlaybackDuration.valid(player.duration).map { _ in "\(Int(progress * 100)) percent" } ?? "Duration unavailable")
