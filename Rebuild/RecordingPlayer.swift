@@ -20,11 +20,16 @@ struct RecordingPlayer: View {
     @State private var lyricText = ""
     @State private var lyrics = Lyrics("")
     @State private var readingLyrics = true
+    @State private var lyricTrackID: String?
+    @State private var lyricRevision = 0
+    @State private var lookupToken = UUID()
+
+    private struct LyricRequest: Hashable {
+        let trackID: String
+        let revision: Int
+    }
+    private var lyricRequest: LyricRequest { LyricRequest(trackID: track.id, revision: lyricRevision) }
     @State private var sheetDrag: CGFloat = 0
-    @State private var scrub: Double?
-    @State private var scrubOccurrence: UUID?
-    @State private var scrubInvalidated = false
-    @GestureState private var draggingSeek = false
     @State private var removalOccurrence: UUID?
     @State private var heart = false
     let track: Track
@@ -154,41 +159,52 @@ struct RecordingPlayer: View {
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: track.id) {
-            timingOffset = library.data.lyricOffsets?[track.id] ?? 0
-            lyricText = library.data.lyrics[track.id] ?? ""
-            lyrics = Lyrics(lyricText)
-            readingLyrics = lyricText.isEmpty
-            guard lyricText.isEmpty, track.source != .local else { readingLyrics = false; return }
-            let result = await Catalog.lyrics(for: track)
-            guard !Task.isCancelled else { return }
-            if let result {
-                lyricText = result.text
-                lyrics = Lyrics(result.text)
-                library.storeLyrics(result.text, source: result.source, attribution: result.attribution, trackID: track.id)
-            }
-            readingLyrics = false
-        }
+        .task(id: lyricRequest) { await loadLyrics() }
         .onChange(of: library.data.lyrics[track.id]) { _, updated in
-            guard let updated, updated != lyricText else { return }
+            guard lyricTrackID == track.id, player.track?.id == track.id,
+                  let updated, updated != lyricText else { return }
             lyricText = updated
             lyrics = Lyrics(updated)
             readingLyrics = false
         }
-        .onChange(of: player.currentOccurrenceID) { _, _ in
-            if draggingSeek { scrubInvalidated = true }
-            scrub = nil
-            scrubOccurrence = nil
-        }
-        .onChange(of: draggingSeek) { _, active in
-            if !active {
-                scrub = nil
-                scrubOccurrence = nil
-                scrubInvalidated = false
-            }
-        }
         .sheet(isPresented: $showingQueue) { queue }
         .sheet(isPresented: $showingTimer) { timer }
+    }
+
+    private func loadLyrics() async {
+        let requested = track
+        let request = lyricRequest
+        let token = UUID()
+        lookupToken = token
+        lyricTrackID = requested.id
+        let savedOffset = library.data.lyricOffsets?[requested.id] ?? 0
+        timingOffset = savedOffset.isFinite ? savedOffset : 0
+        lyricText = library.data.lyrics[requested.id] ?? ""
+        lyrics = Lyrics(lyricText)
+        lyricText = lyricText.nonEmpty ?? ""
+        readingLyrics = lyricText.isEmpty
+        guard lyricText.isEmpty, requested.source != .local else {
+            readingLyrics = false
+            return
+        }
+
+        // The shared catalog request may continue for another view after our UI
+        // times out. This watchdog only changes the active lookup presentation.
+        let watchdog = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            guard lookupToken == token, lyricRequest == request, player.track?.id == requested.id else { return }
+            readingLyrics = false
+        }
+        defer { watchdog.cancel() }
+        let result = await Catalog.lyrics(for: requested, requestID: request.revision > 0 ? token : nil)
+        guard !Task.isCancelled, lookupToken == token, lyricRequest == request,
+              player.track?.id == requested.id else { return }
+        if let result, let text = result.text.nonEmpty, lyricText.isEmpty {
+            lyricText = text
+            lyrics = Lyrics(text)
+            library.storeLyrics(text, source: result.source, attribution: result.attribution, trackID: requested.id)
+        }
+        readingLyrics = false
     }
 
     private var grabber: some View {
@@ -284,61 +300,8 @@ struct RecordingPlayer: View {
     }
 
     private var seekLine: some View {
-        VStack(spacing: 3) {
-            flagshipSeek
-            HStack {
-                Text(clock(scrub ?? player.position)).accessibilityIdentifier("rebuild-player-elapsed")
-                Spacer()
-                Text(PlaybackDuration.valid(player.duration).map(clock) ?? "—")
-            }.font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.72))
-        }.padding(.horizontal, 23)
-    }
-
-    private var flagshipSeek: some View {
-        GeometryReader { bar in
-            let duration = PlaybackDuration.valid(player.duration)
-            let fraction = duration.map { min(1, max(0, (scrub ?? player.position) / $0)) } ?? 0
-            let width = max(1, bar.size.width - 7)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.23)).frame(height: 5)
-                if duration != nil {
-                    Capsule().fill(.white.opacity(0.73)).frame(width: width * fraction + 4, height: 5)
-                    Circle().fill(.white).frame(width: 7, height: 7).offset(x: width * fraction)
-                } else if player.waitingForPlayback {
-                    ProgressView().tint(.white).scaleEffect(0.65)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).updating($draggingSeek) { _, state, _ in
-                state = true
-            }.onChanged { value in
-                guard !scrubInvalidated, let duration, let occurrence = player.currentOccurrenceID else { return }
-                if scrubOccurrence == nil { scrubOccurrence = occurrence }
-                guard scrubOccurrence == occurrence else { return }
-                scrub = duration * min(1, max(0, value.location.x / width))
-            }.onEnded { _ in
-                if !scrubInvalidated, let scrub, let occurrence = scrubOccurrence, occurrence == player.currentOccurrenceID,
-                   PlaybackDuration.valid(player.duration) != nil { player.seek(scrub) }
-                scrub = nil
-                scrubOccurrence = nil
-                scrubInvalidated = false
-            })
-        }
-        .frame(height: 44)
-        .accessibilityLabel("Playback position")
-        .accessibilityValue(PlaybackDuration.valid(player.duration).map { clock(scrub ?? player.position) + " of " + clock($0) } ?? "Duration unavailable")
-        .accessibilityIdentifier("rebuild-flagship-seek")
-        .accessibilityAdjustableAction { direction in
-            guard PlaybackDuration.valid(player.duration) != nil else { return }
-            switch direction {
-            case .increment: player.seek(player.position + 5)
-            case .decrement: player.seek(player.position - 5)
-            @unknown default: break
-            }
-        }
+        RecordingSeekLine(barIdentifier: "rebuild-flagship-seek", elapsedIdentifier: "rebuild-player-elapsed")
+            .padding(.horizontal, 23)
     }
 
     private var transport: some View {
@@ -362,20 +325,25 @@ struct RecordingPlayer: View {
     }
 
     private var activeLyricText: String? {
-        let time = max(0, player.position - timingOffset)
+        guard lyricTrackID == track.id else { return nil }
+        let time = player.position - timingOffset
         guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx) else { return nil }
         return lyrics.lines[idx].text
     }
 
     private var nextLyricText: String? {
-        let time = max(0, player.position - timingOffset)
+        guard lyricTrackID == track.id else { return nil }
+        let time = player.position - timingOffset
         guard let idx = lyrics.activeIndex(at: time), lyrics.lines.indices.contains(idx + 1) else { return nil }
         return lyrics.lines[idx + 1].text
     }
 
     @ViewBuilder private var lyricsPage: some View {
-        RecordingLyricsPage(track: track, lyrics: lyrics, raw: lyricText,
-                            loading: readingLyrics, timingOffset: timingOffset,
+        RecordingLyricsPage(track: track, lyrics: lyricTrackID == track.id ? lyrics : Lyrics(""),
+                            raw: lyricTrackID == track.id ? lyricText : "",
+                            loading: lyricTrackID != track.id || readingLyrics,
+                            timingOffset: lyricTrackID == track.id ? timingOffset : 0,
+                            retry: { lyricRevision += 1 },
                             safeArea: safeArea,
                             cover: coverMotion, back: { toLyrics(false) },
                             options: { showingOptions = true },
@@ -385,15 +353,27 @@ struct RecordingPlayer: View {
     private var options: some View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(0.48).ignoresSafeArea().onTapGesture { showingOptions = false }
-            VStack(alignment: .leading, spacing: 9) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Text("Playback options").font(.headline)
+                        Spacer()
+                        Button("Done") { showingOptions = false }
+                            .frame(minHeight: 44)
+                    }
                 option(player.shuffle ? "Shuffle on" : "Shuffle", icon: "shuffle") { player.shuffle.toggle() }
                 option("Styles", icon: "rectangle.stack") { showingStyles = true }
                 if showingLyrics {
                     option(romanizeAsMain ? "Romanized lyrics on top" : "Original lyrics on top", icon: "character.book.closed") {
                         romanizeAsMain.toggle()
                     }
-                    option("Lyrics earlier by 0.25 s", icon: "minus.circle") { adjustLyrics(-0.25) }
-                    option("Lyrics later by 0.25 s", icon: "plus.circle") { adjustLyrics(0.25) }
+                    Text(String(format: "Lyrics offset %+.2f s", timingOffset))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("musicx-lyric-offset")
+                    option("Lyrics earlier by 0.25 s", icon: "minus.circle", closes: false) { setLyricsOffset(timingOffset - 0.25) }
+                    option("Lyrics later by 0.25 s", icon: "plus.circle", closes: false) { setLyricsOffset(timingOffset + 0.25) }
+                    option("Reset lyrics offset", icon: "arrow.counterclockwise", closes: false) { setLyricsOffset(0) }
                 }
                 option("Sleep timer", icon: "moon") { showingTimer = true }
                 option("Repeat: " + player.repeatMode.rawValue, icon: "repeat") {
@@ -403,14 +383,18 @@ struct RecordingPlayer: View {
                     case .one: player.repeatMode = .off
                     }
                 }
-            }.padding(18).frame(maxWidth: 550).background(.regularMaterial, in: .rect(cornerRadius: 23))
-                .padding(.horizontal, 20).padding(.bottom, max(10, safeArea.bottom))
+                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: 550, maxHeight: showingLyrics ? 535 : 340)
+            .background(.regularMaterial, in: .rect(cornerRadius: 23))
+            .padding(.horizontal, 20).padding(.bottom, max(10, safeArea.bottom))
         }
     }
 
-    private func option(_ text: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func option(_ text: String, icon: String, closes: Bool = true, action: @escaping () -> Void) -> some View {
         Button {
-            showingOptions = false
+            if closes { showingOptions = false }
             action()
         } label: {
             Label(text, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -545,13 +529,13 @@ struct RecordingPlayer: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.84)) { showingLyrics = active }
     }
 
-    private func adjustLyrics(_ amount: Double) {
-        timingOffset += amount
-        library.change {
+    private func setLyricsOffset(_ value: Double) {
+        guard value.isFinite, player.track?.id == track.id else { return }
+        if library.change({
             var adjustments = $0.lyricOffsets ?? [:]
-            adjustments[track.id] = timingOffset
+            adjustments[track.id] = value == 0 ? nil : value
             $0.lyricOffsets = adjustments
-        }
+        }) { timingOffset = value }
     }
 
     private func clock(_ seconds: Double) -> String {

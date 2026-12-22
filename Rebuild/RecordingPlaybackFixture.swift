@@ -16,6 +16,10 @@ enum RecordingPlaybackFixture {
 
     static func startIfRequested(library: Library, player: Player) async {
         let environment = ProcessInfo.processInfo.environment
+        if environment["MUSICX_LYRICS_TEST"] == "1" {
+            await startLyricsFixture(library: library, player: player)
+            return
+        }
         let lyricsReview = environment["MOCHY_LYRICS_REVIEW"] == "1" || environment["MOCHY_TURNTABLE_REVIEW"] == "1" || environment["MOCHY_STYLES_REVIEW"] == "1" || environment["MOCHY_FULLVIEW_REVIEW"] == "1" || environment["MOCHY_IPOD_REVIEW"] == "1" || environment["MOCHY_BEDSIDE_REVIEW"] == "1" || environment["MOCHY_COVER_REVIEW"] == "1"
         let playbackFixture = environment["MOCHY_REBUILD_PLAYBACK_FIXTURE"] == "1"
         guard lyricsReview || playbackFixture else { return }
@@ -52,6 +56,38 @@ enum RecordingPlaybackFixture {
                                     source: "Simulator fixture", attribution: nil, trackID: first.id)
                 player.start(first, in: [first, second])
             }
+        } catch {
+            player.error = error.localizedDescription
+        }
+    }
+
+    /// Deliberately local audio and cached test text. No provider or real-song
+    /// synchronization claims are made by this fixture.
+    private static func startLyricsFixture(library: Library, player: Player) async {
+        do {
+            let timed = try await createRecording("Music X lyric fixture", frequency: 220, durationSeconds: 60, sampleRate: 16_000, library: library)
+            let plain = try await createRecording("Music X plain lyric fixture", frequency: 270, durationSeconds: 28, sampleRate: 16_000, library: library)
+            let unavailable = try await createRecording("Music X unavailable lyric fixture", frequency: 310, durationSeconds: 28, sampleRate: 16_000, library: library)
+            let text = """
+            [00:00.00]Start together
+            [00:04.00]A second line
+            [00:08.00]ज़िन्दा हैं
+            [00:12.00]Repeat this line
+            [00:16.00]Repeat this line
+            [00:20.00]Farther down the page
+            [00:24.00]Another timed line
+            [00:28.00]The middle of the recording
+            [00:32.00]Keep reading here
+            [00:36.00]Near the next passage
+            [00:40.00]Continue together
+            [00:44.00]The last test line
+            """
+            library.storeLyrics(text, source: "Simulator fixture", attribution: nil, trackID: timed.id)
+            library.storeLyrics("Plain lyrics are readable.\nThis text has no timestamps.", source: "Simulator fixture", attribution: nil, trackID: plain.id)
+            player.shuffle = false
+            player.repeatMode = .off
+            player.start(timed, in: [timed, plain, unavailable])
+            player.pause()
         } catch {
             player.error = error.localizedDescription
         }

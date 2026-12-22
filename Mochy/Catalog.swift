@@ -758,8 +758,10 @@ enum Catalog {
         let contributorURL: URL?
     }
 
-    static func lyrics(for track: Track, excluding source: String? = nil) async -> LyricMatch? {
-        let key = track.id + "|" + (source ?? "")
+    static func lyrics(for track: Track, excluding source: String? = nil, requestID: UUID? = nil) async -> LyricMatch? {
+        // Explicit retries may start a fresh lookup even if an older shared
+        // provider request is still running. Ordinary callers share in-flight work.
+        let key = track.id + "|" + (source ?? "") + (requestID.map { "|" + $0.uuidString } ?? "")
         return await lyricRequests.value(for: key) { await findLyrics(for: track, excluding: source) }
     }
 

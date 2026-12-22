@@ -3,6 +3,35 @@ import XCTest
 final class MochyUITests: XCTestCase {
 
     @MainActor
+    func testMusicXLyricsTiming() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_LYRICS_TEST"] = "1"
+        app.launch()
+        let open = app.buttons["Open player"]
+        guard open.waitForExistence(timeout: 25) else { XCTFail("Timed fixture unavailable"); return }
+        open.tap()
+        app.buttons["Lyrics"].tap()
+        let line = app.buttons["musicx-lyric-line-1"]
+        guard line.waitForExistence(timeout: 10) else { XCTFail("Timed lines unavailable"); return }
+        capture("Timed lyrics", app)
+        line.tap()
+        let elapsed = app.staticTexts["musicx-lyrics-elapsed"]
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 8))
+        XCTAssertEqual(elapsed.label, "0:04")
+        capture("Lyrics tap seeks", app)
+        app.buttons["Playback options"].tap()
+        let offset = app.staticTexts["musicx-lyric-offset"]
+        app.buttons["Reset lyrics offset"].tap()
+        app.buttons["Lyrics later by 0.25 s"].tap()
+        XCTAssertTrue(offset.label.contains("0.25"))
+        capture("Lyrics timing offset", app)
+        app.buttons["Reset lyrics offset"].tap()
+        app.buttons["Done"].firstMatch.tap()
+        capture("Lyrics timing reset", app)
+    }
+
+    @MainActor
     func testMusicXQueueTransport() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"
