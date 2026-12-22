@@ -210,7 +210,7 @@ struct RecordingTurntableView: View {
         let baseCenterX = w * 0.885
         let baseTop = w * 0.02
 
-        return ZStack(alignment: .topLeading) {
+        let artwork = ZStack(alignment: .topLeading) {
             // Arm base slab
             RoundedRectangle(cornerRadius: baseW / 2)
                 .fill(LinearGradient(colors: [Color(white: 0.11), Color(white: 0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -273,7 +273,7 @@ struct RecordingTurntableView: View {
             .shadow(color: .black.opacity(armHeld ? 0.45 : 0.65), radius: armHeld ? 14 : 7, x: 4, y: 6)
             .allowsHitTesting(false)
         }
-        .contentShape(Path { path in
+        return artwork.contentShape(Path { path in
             path.move(to: CGPoint(x: pivotX, y: pivotY))
             let angle = currentDeg * .pi / 180
             path.addLine(to: CGPoint(x: pivotX + (armLen + headLen) * cos(angle),
