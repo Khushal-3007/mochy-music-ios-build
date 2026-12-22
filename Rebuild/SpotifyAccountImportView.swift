@@ -330,6 +330,7 @@ struct SpotifyAccountImportView: View {
     @State private var result: Playlist?
     @State private var skipped = 0
     @State private var task: Task<Void, Never>?
+    let automaticallyImportLiked: Bool
     let onImported: (UUID) -> Void
 
     var body: some View {
@@ -373,7 +374,7 @@ struct SpotifyAccountImportView: View {
             if phase == .active { browser.resumeAfterHandoff() }
         }
         .onChange(of: browser.readyForLikedImport) { _, ready in
-            if ready && !attemptedAutomaticImport && !busy && result == nil {
+            if automaticallyImportLiked && ready && !attemptedAutomaticImport && !busy && result == nil {
                 attemptedAutomaticImport = true
                 importSelected()
             }

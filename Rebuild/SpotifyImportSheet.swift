@@ -4,6 +4,7 @@ struct SpotifyImportSheet: View {
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
     @State private var accountImport = false
+    @State private var automaticallyImportLiked = true
     @State private var link = ""
     @State private var importing = false
     @State private var failure: String?
@@ -17,10 +18,17 @@ struct SpotifyImportSheet: View {
             Form {
                 Section("Your Spotify account") {
                     Button {
+                        automaticallyImportLiked = true
                         accountImport = true
                     } label: {
-                        Label("Sign in and import Liked Songs", systemImage: "person.crop.circle")
+                        Label("Import Liked Songs", systemImage: "heart.fill")
                     }.accessibilityIdentifier("spotify-account-import")
+                    Button {
+                        automaticallyImportLiked = false
+                        accountImport = true
+                    } label: {
+                        Label("Choose my Spotify playlist", systemImage: "music.note.list")
+                    }
                     Text("Sign in to Spotify to import Liked Songs or a playlist you can access.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -69,7 +77,7 @@ struct SpotifyImportSheet: View {
                 }
             }
             .sheet(isPresented: $accountImport) {
-                SpotifyAccountImportView { id in
+                SpotifyAccountImportView(automaticallyImportLiked: automaticallyImportLiked) { id in
                     onImported(id)
                     accountImport = false
                     dismiss()
