@@ -538,7 +538,12 @@ struct RecordingPlayer: View {
                         Button(player.sleepTimer.deadline == nil ? "Resume timer" : "Pause timer") {
                             player.toggleSleepTimerPause()
                         }
+                        .accessibilityIdentifier("musicx-sleep-pause")
                         Button("Add 5 minutes", systemImage: "plus.circle") { player.adjustSleepTimer(seconds: 300) }
+                    }
+                    if player.sleepTimer.phase != .idle {
+                        Button("Cancel timer", role: .destructive) { player.clearSleepTimer() }
+                            .accessibilityIdentifier("musicx-sleep-cancel")
                     }
                 }
                 Section("Set timer") {
@@ -550,17 +555,12 @@ struct RecordingPlayer: View {
                     }
                     Button("End of song", systemImage: "music.note") { player.setSleepAtSongEnd(true) }
                 }
-                if player.sleepTimer.phase != .idle {
-                    Section {
-                        Button("Cancel timer", role: .destructive) { player.clearSleepTimer() }
-                    }
-                }
             }
             .navigationTitle("Sleep timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { showingTimer = false } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func circle(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

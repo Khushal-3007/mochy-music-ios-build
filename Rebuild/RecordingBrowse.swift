@@ -182,8 +182,7 @@ struct RecordingSearch: View {
     }
 
     @ViewBuilder private var submittedResults: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 7) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 7)], spacing: 7) {
                 ForEach(CatalogFilter.allCases) { item in
                     Button {
                         guard filter != item else { return }
@@ -192,7 +191,8 @@ struct RecordingSearch: View {
                     } label: {
                         Text(item.rawValue)
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 13).frame(minHeight: 44)
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .foregroundStyle(item == filter ? Color.white : .primary)
                             .background(item == filter ? Color.indigo : Color(uiColor: .secondarySystemBackground), in: Capsule())
                     }
@@ -200,8 +200,7 @@ struct RecordingSearch: View {
                     .accessibilityAddTraits(item == filter ? .isSelected : [])
                     .accessibilityIdentifier("musicx-filter-" + item.rawValue)
                 }
-            }
-        }.scrollIndicators(.hidden)
+        }
         let local = matchingLibrary(for: submitted, filter: filter)
         librarySection(local)
         let localIDs = Set(local.tracks.map(\.id))
@@ -796,6 +795,7 @@ struct RecordingPlaylistDetail: View {
                 ContentUnavailableView("Playlist unavailable", systemImage: "music.note.list")
             }
         }
+        .tint(.indigo)
         .navigationTitle(playlist?.name ?? "Playlist")
         .toolbar(.visible, for: .navigationBar)
         .sheet(isPresented: $adding) {

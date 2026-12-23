@@ -90,24 +90,26 @@ final class MochyUITests: XCTestCase {
         app.buttons["Sleep timer"].tap()
         let preset = app.buttons["musicx-sleep-preset-5"]
         guard preset.waitForExistence(timeout: 8) else { XCTFail("Sleep timer unavailable"); return }
-        XCTAssertFalse(app.buttons["Cancel timer"].exists)
+        XCTAssertFalse(app.buttons["musicx-sleep-cancel"].exists)
         preset.tap()
         let countdown = app.staticTexts["musicx-sleep-countdown"]
         XCTAssertTrue(countdown.waitForExistence(timeout: 5))
         capture("Sleep timer running", app)
-        app.buttons["Pause timer"].tap()
-        XCTAssertTrue(app.buttons["Resume timer"].waitForExistence(timeout: 5))
+        let pause = app.buttons["musicx-sleep-pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        let pausedState = app.staticTexts["Timer paused"]
+        XCTAssertTrue(pausedState.waitForExistence(timeout: 5), "Timer must enter paused state")
         let paused = countdown.label
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         XCTAssertEqual(countdown.label, paused)
         capture("Sleep timer paused", app)
-        app.buttons["Resume timer"].tap()
+        pause.tap()
         app.buttons["Done"].tap()
         app.buttons["Playback options"].tap()
         app.buttons["Sleep timer"].tap()
         XCTAssertTrue(countdown.waitForExistence(timeout: 5))
-        app.swipeUp()
-        let cancel = app.buttons["Cancel timer"]
+        let cancel = app.buttons["musicx-sleep-cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.tap()
         XCTAssertTrue(app.staticTexts["Timer off"].waitForExistence(timeout: 5))
@@ -340,7 +342,7 @@ final class MochyUITests: XCTestCase {
         capture("10 Search editing", app)
         app.buttons["Close search keyboard"].tap()
         tab("Home").tap()
-        let profile = app.buttons["Profile"].firstMatch
+        let profile = app.buttons["Open profile"].firstMatch
         guard profile.waitForExistence(timeout: 10) else { XCTFail("Profile entry missing"); return }
         // A native controller can briefly report an underlying view as non-hittable
         // after its tab selection animation. Exercise the actual visible touch point.

@@ -117,9 +117,10 @@ struct RecordingShell: View {
                                     .toolbar(.hidden, for: .navigationBar)
                             }
                             .environment(\.colorScheme, .light)
-                            .environment(\.musicXDockHeight, item == .search && searchEditing ? 0 : systemTabHeight + (player.track == nil ? 24 : 96))
+                            .environment(\.musicXDockHeight, item == .search && searchEditing ? 0 : 8)
                             .tint(Color.indigo)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.bottom, item == .search && searchEditing ? 0 : systemTabHeight + (player.track == nil ? 8 : 76))
                             .opacity(item == tab ? 1 : 0)
                             .allowsHitTesting(item == tab)
                             .accessibilityHidden(item != tab)

@@ -319,7 +319,7 @@ struct VeloraHome: View {
                     Sleeve(mix: mix)
                         .frame(height: height)
                         .clipShape(.rect(cornerRadius: 14))
-                    Text(mix.title).font(.headline).lineLimit(2, reservesSpace: true)
+                    Text(mix.title).font(.headline).lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
@@ -1021,7 +1021,7 @@ struct VeloraGrid: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
-                        Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2, reservesSpace: true)
+                        Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                         Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? (mix.tracks.count == 1 ? "1 song" : "\(mix.tracks.count) songs"))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
