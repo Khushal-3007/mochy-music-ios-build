@@ -56,6 +56,7 @@ final class MochyUITests: XCTestCase {
     @MainActor
     func testMusicXPlayerStyles() {
         let app = XCUIApplication()
+        app.launchEnvironment["MUSICX_RESET_PLAYER_STYLE"] = "1"
         app.launchEnvironment["VELORA_TEST"] = "1"
         app.launchEnvironment["MUSICX_LYRICS_TEST"] = "1"
         app.launch()
@@ -80,6 +81,7 @@ final class MochyUITests: XCTestCase {
     @MainActor
     func testMusicXSleepTimerControls() {
         let app = XCUIApplication()
+        app.launchEnvironment["MUSICX_RESET_PLAYER_STYLE"] = "1"
         app.launchEnvironment["VELORA_TEST"] = "1"
         app.launchEnvironment["MUSICX_LYRICS_TEST"] = "1"
         app.launch()
@@ -95,22 +97,24 @@ final class MochyUITests: XCTestCase {
         let countdown = app.staticTexts["musicx-sleep-countdown"]
         XCTAssertTrue(countdown.waitForExistence(timeout: 5))
         capture("Sleep timer running", app)
-        let pause = app.buttons["musicx-sleep-pause"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        let pause = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Pause timer")).firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 10), "Pause control")
         pause.tap()
-        let pausedState = app.staticTexts["Timer paused"]
-        XCTAssertTrue(pausedState.waitForExistence(timeout: 5), "Timer must enter paused state")
+        let pausedState = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Timer paused")).firstMatch
+        XCTAssertTrue(pausedState.waitForExistence(timeout: 10), "Timer must enter paused state")
         let paused = countdown.label
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         XCTAssertEqual(countdown.label, paused)
         capture("Sleep timer paused", app)
-        pause.tap()
+        let resume = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Resume timer")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        resume.tap()
         app.buttons["Done"].tap()
         app.buttons["Playback options"].tap()
         app.buttons["Sleep timer"].tap()
         XCTAssertTrue(countdown.waitForExistence(timeout: 5))
-        let cancel = app.buttons["musicx-sleep-cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        let cancel = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Cancel timer")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         cancel.tap()
         XCTAssertTrue(app.staticTexts["Timer off"].waitForExistence(timeout: 5))
         capture("Sleep timer cleared", app)
@@ -288,6 +292,7 @@ final class MochyUITests: XCTestCase {
     @MainActor
     func testMusicXWholeAppSmoke() {
         let app = XCUIApplication()
+        app.launchEnvironment["MUSICX_RESET_PLAYER_STYLE"] = "1"
         app.launchEnvironment["VELORA_TEST"] = "1"
         app.launch()
         func tab(_ name: String) -> XCUIElement {

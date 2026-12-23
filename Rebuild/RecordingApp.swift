@@ -10,6 +10,11 @@ struct MochyRebuildApp: App {
     @State private var showingLaunchMark = true
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["MUSICX_RESET_PLAYER_STYLE"] == "1" {
+            UserDefaults.standard.set(RecordingPlayerStyle.flagship.rawValue, forKey: "recording.player.layout")
+        }
+        #endif
         let store = Library()
         _library = StateObject(wrappedValue: store)
         _player = StateObject(wrappedValue: Player(library: store))
