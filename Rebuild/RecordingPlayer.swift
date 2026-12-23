@@ -509,17 +509,58 @@ struct RecordingPlayer: View {
     private var timer: some View {
         NavigationStack {
             List {
-                ForEach([5, 15, 30, 60], id: \.self) { minutes in
-                    Button("\(minutes) minutes") {
-                        player.setSleepTimer(seconds: Double(minutes * 60))
-                        showingTimer = false
+                Section {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        VStack(alignment: .leading, spacing: 8) {
+                            switch player.sleepTimer.phase {
+                            case .idle:
+                                Label("Timer off", systemImage: "moon")
+                                    .font(.headline)
+                                Text("Choose when playback should stop.")
+                                    .foregroundStyle(.secondary)
+                            case .endOfSong:
+                                Label("Stops after this song", systemImage: "moon.fill")
+                                    .font(.headline)
+                            case .running, .paused:
+                                let remaining = Int(player.sleepTimer.remaining(at: context.date).rounded(.up))
+                                Text(String(format: "%02d:%02d:%02d", remaining / 3600, remaining / 60 % 60, remaining % 60))
+                                    .font(.system(.largeTitle, design: .rounded).monospacedDigit().weight(.semibold))
+                                    .contentTransition(.numericText())
+                                    .accessibilityIdentifier("musicx-sleep-countdown")
+                                Text(player.sleepTimer.deadline == nil ? "Timer paused" : "Playback stops when timer ends")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                        .accessibilityIdentifier("musicx-sleep-status")
+                    }
+                    if player.sleepTimer.isCounting {
+                        Button(player.sleepTimer.deadline == nil ? "Resume timer" : "Pause timer") {
+                            player.toggleSleepTimerPause()
+                        }
+                        Button("Add 5 minutes", systemImage: "plus.circle") { player.adjustSleepTimer(seconds: 300) }
                     }
                 }
-                Button("End of song") { player.setSleepAtSongEnd(true); showingTimer = false }
-                Button("Cancel timer", role: .destructive) { player.clearSleepTimer(); showingTimer = false }
-            }.navigationTitle("Sleep timer")
-                .toolbar { Button("Done") { showingTimer = false } }
-        }.presentationDetents([.medium, .large])
+                Section("Set timer") {
+                    ForEach([5, 15, 30, 60], id: \.self) { minutes in
+                        Button("\(minutes) minutes") {
+                            player.setSleepTimer(seconds: Double(minutes * 60))
+                        }
+                        .accessibilityIdentifier("musicx-sleep-preset-\(minutes)")
+                    }
+                    Button("End of song", systemImage: "music.note") { player.setSleepAtSongEnd(true) }
+                }
+                if player.sleepTimer.phase != .idle {
+                    Section {
+                        Button("Cancel timer", role: .destructive) { player.clearSleepTimer() }
+                    }
+                }
+            }
+            .navigationTitle("Sleep timer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { showingTimer = false } }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     private func circle(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

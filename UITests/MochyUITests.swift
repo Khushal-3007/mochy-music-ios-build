@@ -78,6 +78,43 @@ final class MochyUITests: XCTestCase {
     }
 
     @MainActor
+    func testMusicXSleepTimerControls() {
+        let app = XCUIApplication()
+        app.launchEnvironment["VELORA_TEST"] = "1"
+        app.launchEnvironment["MUSICX_LYRICS_TEST"] = "1"
+        app.launch()
+        let open = app.buttons["Open player"]
+        guard open.waitForExistence(timeout: 25) else { XCTFail("Audio fixture unavailable"); return }
+        open.tap()
+        app.buttons["Playback options"].tap()
+        app.buttons["Sleep timer"].tap()
+        let preset = app.buttons["musicx-sleep-preset-5"]
+        guard preset.waitForExistence(timeout: 8) else { XCTFail("Sleep timer unavailable"); return }
+        XCTAssertFalse(app.buttons["Cancel timer"].exists)
+        preset.tap()
+        let countdown = app.staticTexts["musicx-sleep-countdown"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 5))
+        capture("Sleep timer running", app)
+        app.buttons["Pause timer"].tap()
+        XCTAssertTrue(app.buttons["Resume timer"].waitForExistence(timeout: 5))
+        let paused = countdown.label
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertEqual(countdown.label, paused)
+        capture("Sleep timer paused", app)
+        app.buttons["Resume timer"].tap()
+        app.buttons["Done"].tap()
+        app.buttons["Playback options"].tap()
+        app.buttons["Sleep timer"].tap()
+        XCTAssertTrue(countdown.waitForExistence(timeout: 5))
+        app.swipeUp()
+        let cancel = app.buttons["Cancel timer"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(app.staticTexts["Timer off"].waitForExistence(timeout: 5))
+        capture("Sleep timer cleared", app)
+    }
+
+    @MainActor
     func testMusicXLyricsTiming() {
         let app = XCUIApplication()
         app.launchEnvironment["VELORA_TEST"] = "1"

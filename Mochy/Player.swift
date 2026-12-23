@@ -775,7 +775,7 @@ final class Player: ObservableObject {
     private var canRemotePause: Bool { track != nil && wantsPlay }
     private var canRemoteSeek: Bool { track != nil && PlaybackDuration.valid(duration) != nil }
 
-    private var canRemoteNext: Bool {
+    var canAdvance: Bool {
         guard let index, let track, !interrupted else { return false }
         if shuffle && queue.count > 1 {
             if queue.indices.contains(where: { $0 != index && !shuffledBack.contains($0) }) { return true }
@@ -790,7 +790,7 @@ final class Player: ObservableObject {
         commands.playCommand.isEnabled = canRemotePlay
         commands.pauseCommand.isEnabled = canRemotePause
         commands.togglePlayPauseCommand.isEnabled = canRemotePause || canRemotePlay
-        commands.nextTrackCommand.isEnabled = canRemoteNext
+        commands.nextTrackCommand.isEnabled = canAdvance
         commands.previousTrackCommand.isEnabled = track != nil && !interrupted
         commands.changePlaybackPositionCommand.isEnabled = canRemoteSeek
     }
@@ -811,7 +811,7 @@ final class Player: ObservableObject {
             toggle()
             return wantsPlay != previousIntent ? .success : .commandFailed
         case .next:
-            guard canRemoteNext else { return .noSuchContent }
+            guard canAdvance else { return .noSuchContent }
             next()
         case .previous:
             guard !interrupted else { return .commandFailed }

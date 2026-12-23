@@ -262,6 +262,8 @@ struct RecordingShell: View {
                         Image(systemName: "forward.fill").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Next track")
+                    .disabled(!player.canAdvance)
+                    .opacity(player.canAdvance ? 1 : 0.45)
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, 9)
@@ -287,7 +289,7 @@ struct RecordingShell: View {
 
     private func showMix(_ mix: VeloraMix) {
         if tab != .deck { previousMixTab = tab }
-        velora.selection = mix
+        velora.selection = VeloraSelection(mix)
         select(.deck)
     }
 
@@ -295,7 +297,8 @@ struct RecordingShell: View {
         switch item {
         case .home:
             VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix, isActive: { tab == .home && !expanded })
-        case .deck: VeloraDeck(isActive: { tab == .deck && !expanded }, back: { select(previousMixTab) })
+        case .deck:
+            VeloraDeck(mix: velora.selectedMix(in: library), isActive: { tab == .deck && !expanded }, back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
         case .library: VeloraGrid(open: showMix, manage: { adding = true })

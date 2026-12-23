@@ -2,22 +2,71 @@ import SwiftUI
 
 private let ink = Color.indigo
 
-struct VeloraMix: Identifiable {
+enum VeloraLocalSource: Hashable {
+    case playlist(UUID), saved, album(String)
+}
+
+struct VeloraMix: Identifiable, Hashable {
     let id: String
     let title: String
     let tracks: [Track]
     var cover: URL? = nil
     var remote: CatalogCollection? = nil
+    var localSource: VeloraLocalSource? = nil
     var art: URL? { cover ?? tracks.first?.artwork }
+}
+
+enum VeloraSelection {
+    case local(VeloraLocalSource)
+    case discovery(VeloraMix)
+
+    init(_ mix: VeloraMix) {
+        if let source = mix.localSource { self = .local(source) }
+        else { self = .discovery(mix) }
+    }
+
+    @MainActor func mix(in library: Library) -> VeloraMix? {
+        switch self {
+        case .local(let source): return library.currentMix(source)
+        case .discovery(let mix): return mix
+        }
+    }
+}
+
+extension Library {
+    func playlistMix(_ playlist: Playlist) -> VeloraMix {
+        VeloraMix(id: playlist.id.uuidString, title: playlist.name,
+                  tracks: playlist.tracks.compactMap { data.tracks[$0] }, localSource: .playlist(playlist.id))
+    }
+
+    func currentMix(_ source: VeloraLocalSource) -> VeloraMix? {
+        switch source {
+        case .playlist(let id):
+            return data.playlists.first { $0.id == id }.map { playlistMix($0) }
+        case .saved:
+            return VeloraMix(id: "saved", title: "Saved songs", tracks: data.saved.compactMap { data.tracks[$0] }, localSource: .saved)
+        case .album(let id):
+            return musicXAlbums.first { $0.id == id }.map { albumMix($0) }
+        }
+    }
+
+    func albumMix(_ album: MusicXAlbum) -> VeloraMix {
+        VeloraMix(id: album.id, title: album.title, tracks: album.tracks, localSource: .album(album.id))
+    }
 }
 
 @MainActor final class VeloraFeed: ObservableObject {
     @Published var picks: [VeloraMix] = []
     @Published var busy = false
     @Published var failure: String?
-    @Published var selection: VeloraMix?
+    @Published var selection: VeloraSelection?
     private var resolved: [String: [Track]] = [:]
     private let cacheKey = "mochy.discovery.catalog.v1"
+
+    func selectedMix(in library: Library) -> VeloraMix? {
+        if let selection { return selection.mix(in: library) }
+        return picks.first
+    }
 
     init() {
         if let data = UserDefaults.standard.data(forKey: cacheKey),
@@ -108,12 +157,14 @@ private struct Sleeve: View {
 private struct Masthead: View {
     let back: Bool
     let leading: () -> Void
+    var trailingEnabled = true
     let trailing: () -> Void
     var body: some View {
         HStack(spacing: 8) {
             if back { icon("chevron.left", "Back", leading) }
             RecordingHeader(title: back ? "Mixes" : "Home")
             icon(back ? "shuffle" : "rectangle.stack", back ? "Shuffle" : "Browse mixes", trailing)
+                .disabled(!trailingEnabled).opacity(trailingEnabled ? 1 : 0.45)
             if !back { icon("person.crop.circle.fill", "Open profile", leading) }
         }.padding(.horizontal, 20).padding(.vertical, 5)
     }
@@ -140,11 +191,9 @@ struct VeloraHome: View {
     let isActive: () -> Bool
     @State private var releases = false
     private var mixes: [VeloraMix] {
-        let local = library.data.playlists.map { list in
-            VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { library.data.tracks[$0] })
-        }
-        let saved = library.data.saved.compactMap { library.data.tracks[$0] }
-        let savedMix = saved.isEmpty ? [] : [VeloraMix(id: "saved", title: "Saved songs", tracks: saved)]
+        let local = library.data.playlists.map { library.playlistMix($0) }
+        let saved = library.currentMix(.saved)
+        let savedMix = saved.map { $0.tracks.isEmpty ? [] : [$0] } ?? []
         return feed.picks + savedMix + local
     }
     private var recentlyPlayed: [Track] {
@@ -293,6 +342,8 @@ struct VeloraHome: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play " + mix.title)
+                .disabled(mix.tracks.isEmpty && mix.remote == nil)
+                .opacity(mix.tracks.isEmpty && mix.remote == nil ? 0.45 : 1)
             }
         }
     }
@@ -381,7 +432,9 @@ private struct CardProximitySnap: ScrollTargetBehavior {
 struct VeloraDeck: View {
     @EnvironmentObject var feed: VeloraFeed
     @EnvironmentObject var player: Player
+    @EnvironmentObject var library: Library
     @State private var songs: [Track] = []
+    @State private var resolvedMix: VeloraMix?
     @State private var index = 0
     @State private var error: String?
     @State private var loading = false
@@ -401,23 +454,29 @@ struct VeloraDeck: View {
     @GestureState private var gestureActive = false
 
     private enum DragAxis { case horizontal, vertical }
+    let mix: VeloraMix?
     let isActive: () -> Bool
     let back: () -> Void
-    var mix: VeloraMix? { feed.selection ?? feed.picks.first }
+    private var liveMix: VeloraMix? { feed.selectedMix(in: library) }
     var chosen: Track? { songs.indices.contains(index) ? songs[index] : nil }
+    private var currentMixReady: Bool { mix != nil && mix == resolvedMix && !loading }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                Masthead(back: true, leading: back) {
-                    if let song = songs.randomElement() { player.start(song, in: songs.shuffled()) }
+                Masthead(back: true, leading: back, trailingEnabled: currentMixReady && songs.count > 1) {
+                    guard currentMixReady, songs.count > 1 else { return }
+                    let shuffled = songs.shuffled()
+                    if let song = shuffled.first { player.start(song, in: shuffled) }
                 }
                 if let mix {
                     Text(mix.title).font(.headline)
                         .accessibilityIdentifier("musicx-deck-mix-title").foregroundStyle(.secondary)
                         .lineLimit(2).padding(.horizontal, 20).padding(.top, 8)
                 }
-                if loading || (mix == nil && feed.busy) { ProgressView().padding(60) }
+                if mix == nil && feed.selection != nil {
+                    ContentUnavailableView("Mix unavailable", systemImage: "music.note.list", description: Text("This collection is no longer in your library."))
+                } else if loading || (mix != nil && !currentMixReady) || (mix == nil && feed.busy) { ProgressView().padding(60) }
                 else if let chosen {
                     fan.padding(.top, 8)
                     Text(chosen.title).font(.title2.bold()).lineLimit(2).multilineTextAlignment(.center)
@@ -428,6 +487,7 @@ struct VeloraDeck: View {
                         Button { step(-1) } label: {
                             Image(systemName: "backward.fill").frame(width: 48, height: 48).recordingPanel(radius: 24)
                         }.accessibilityLabel("Previous cover")
+                            .disabled(songs.count < 2).opacity(songs.count < 2 ? 0.45 : 1)
                         Button {
                             if player.track?.id == chosen.id { player.toggle() } else { player.start(chosen, in: songs) }
                         } label: {
@@ -440,6 +500,7 @@ struct VeloraDeck: View {
                         Button { step(1) } label: {
                             Image(systemName: "forward.fill").frame(width: 48, height: 48).recordingPanel(radius: 24)
                         }.accessibilityLabel("Next cover")
+                            .disabled(songs.count < 2).opacity(songs.count < 2 ? 0.45 : 1)
                     }.buttonStyle(.plain).padding(.vertical, 16)
                     Text("In this mix").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 8)
@@ -469,15 +530,15 @@ struct VeloraDeck: View {
                             .padding(.horizontal, 20).padding(.vertical, 3)
                     }
                 } else {
-                    ContentUnavailableView("No tracks", systemImage: "music.note", description: Text(error ?? "Choose a playlist on Home."))
+                    ContentUnavailableView("No tracks", systemImage: "music.note", description: Text(error ?? (mix?.localSource != nil ? "Add music to this collection in Library." : "Choose a playlist on Home.")))
                     if error != nil { Button("Retry") { Task { await resolve() } } }
                 }
                 RecordingBottomSpacer()
             }
         }
-        .task(id: mix?.id) { await resolve() }
+        .task(id: mix) { await resolve() }
         .onChange(of: player.track?.id) { _, id in
-            if let i = songs.firstIndex(where: { $0.id == id }), i != wrapped(Int(goal.rounded())) {
+            if currentMixReady, let i = songs.firstIndex(where: { $0.id == id }), i != wrapped(Int(goal.rounded())) {
                 if isActive() { settle(at: nearestSlot(for: i), playIfActive: false) }
                 else { resetPosition(to: i) }
             }
@@ -651,10 +712,9 @@ struct VeloraDeck: View {
     }
 
     private func settle(at destination: Double, speed: Double = 0, playIfActive: Bool) {
-        guard isActive(), !songs.isEmpty else { return }
+        guard isActive(), currentMixReady, !songs.isEmpty else { return }
         cancelMotion()
         let token = motionID
-        let expectedMix = mix?.id
         let expectedOccurrence = player.currentOccurrenceID
         goal = destination
         velocity = speed
@@ -665,7 +725,7 @@ struct VeloraDeck: View {
         }
         settleTask = Task { @MainActor in
             var previous = ProcessInfo.processInfo.systemUptime
-            while !Task.isCancelled && token == motionID && isActive() && mix?.id == expectedMix {
+            while !Task.isCancelled && token == motionID && isActive() {
                 let now = ProcessInfo.processInfo.systemUptime
                 let dt = min(0.04, now - previous)
                 previous = now
@@ -688,35 +748,43 @@ struct VeloraDeck: View {
     private func finishSettling(playIfActive: Bool, occurrence: UUID?) {
         settleTask = nil
         settledIndex = index
-        if isActive(), playIfActive, player.currentOccurrenceID == occurrence, player.playing, songs.contains(where: { $0.id == player.track?.id }),
+        if isActive(), currentMixReady, mix == liveMix, playIfActive, player.currentOccurrenceID == occurrence, player.playing, songs.contains(where: { $0.id == player.track?.id }),
            let chosen, chosen.id != player.track?.id {
             player.start(chosen, in: songs)
         }
     }
 
     private func step(_ amount: Int) {
-        guard isActive(), songs.count > 1 else { return }
+        guard isActive(), currentMixReady, songs.count > 1 else { return }
         settle(at: goal + Double(amount), playIfActive: true)
     }
 
     private func resolve() async {
         let token = UUID()
+        let requested = liveMix
+        let previousFocus = resolvedMix?.id == requested?.id ? chosen?.id : nil
         resolveID = token
         resetPosition(to: 0)
         songs = []
         error = nil
         loading = true
         defer { if resolveID == token { loading = false } }
-        guard let requested = mix else { return }
+        guard let requested else { resolvedMix = nil; return }
         do {
             let tracks = try await feed.tracks(for: requested)
-            guard !Task.isCancelled, token == resolveID, mix?.id == requested.id else { return }
+            guard !Task.isCancelled, token == resolveID, liveMix == requested else { return }
             songs = tracks
-            if let current = player.track, let active = songs.firstIndex(where: { $0.id == current.id }) {
+            resolvedMix = requested
+            if let previousFocus, let focused = songs.firstIndex(where: { $0.id == previousFocus }) {
+                resetPosition(to: focused)
+            } else if let current = player.track, let active = songs.firstIndex(where: { $0.id == current.id }) {
                 resetPosition(to: active)
             }
         } catch {
-            if !Task.isCancelled && token == resolveID { self.error = error.localizedDescription }
+            if !Task.isCancelled && token == resolveID && liveMix == requested {
+                resolvedMix = requested
+                self.error = error.localizedDescription
+            }
         }
     }
 }
@@ -734,6 +802,8 @@ struct VeloraGrid: View {
     @State private var columns = 3
     @State private var reverse = false
     @State private var editingPlaylist: UUID?
+    @State private var namingPlaylist = false
+    @State private var playlistName = ""
     @State private var spotifyImport = false
     @State private var importedSpotifyID: UUID?
     let open: (VeloraMix) -> Void
@@ -741,13 +811,9 @@ struct VeloraGrid: View {
 
     private var local: [VeloraMix] {
         if playlists {
-            return library.data.playlists.map { list in
-                VeloraMix(id: list.id.uuidString, title: list.name, tracks: list.tracks.compactMap { library.data.tracks[$0] })
-            }
+            return library.data.playlists.map { library.playlistMix($0) }
         }
-        return library.musicXAlbums.map { album in
-            VeloraMix(id: album.id, title: album.title, tracks: album.tracks)
-        }
+        return library.musicXAlbums.map { library.albumMix($0) }
     }
 
     private var discover: [VeloraMix] {
@@ -817,14 +883,26 @@ struct VeloraGrid: View {
                 let owned = visible(local)
                 let suggestions = visible(discover)
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(playlists ? "Your playlists" : "Your albums")
-                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Text(playlists ? "Your playlists" : "Your albums")
+                            .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if playlists && !local.isEmpty {
+                            Button("New playlist", systemImage: "plus", action: beginPlaylistCreation)
+                                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                                .disabled(!library.isReadable)
+                        }
+                    }
                     if owned.isEmpty {
                         if query.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(playlists ? "Create a playlist for your favorite music." : "Save or import music to build your library.")
                                     .foregroundStyle(.secondary).font(.subheadline)
-                                Button(playlists ? "Create playlist" : "Add music", systemImage: "plus") { searching = false; manage() }
+                                Button(playlists ? "Create playlist" : "Add music", systemImage: "plus") {
+                                    if playlists { beginPlaylistCreation() }
+                                    else { searching = false; manage() }
+                                }
+                                    .disabled(playlists && !library.isReadable)
                                     .buttonStyle(.bordered).controlSize(.large)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel(radius: 14)
                         } else if suggestions.isEmpty {
@@ -837,10 +915,16 @@ struct VeloraGrid: View {
                         Text(playlists ? "Discover playlists" : "Discover albums")
                             .font(.title3.bold()).accessibilityAddTraits(.isHeader)
                         collectionGrid(suggestions)
-                    } else if loadingAlbums && !playlists {
+                    } else if (playlists && feed.busy) || (!playlists && loadingAlbums) {
                         ProgressView("Loading discovery").padding(.vertical, 20)
                     }
-                    if !playlists && albumsFailed {
+                    if playlists && feed.failure != nil {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Could not refresh playlist discovery").font(.subheadline)
+                            Button("Retry playlists") { Task { await feed.load(library) } }.buttonStyle(.bordered)
+                                .disabled(feed.busy)
+                        }
+                    } else if !playlists && albumsFailed {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Could not refresh album discovery").font(.subheadline)
                             Button("Retry albums") { albumRevision += 1 }.buttonStyle(.bordered)
@@ -850,6 +934,18 @@ struct VeloraGrid: View {
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
         }.padding(.horizontal, 20)
+        .alert("New playlist", isPresented: $namingPlaylist) {
+            TextField("Name", text: $playlistName)
+            Button("Create") {
+                guard let value = playlistName.nonEmpty else { return }
+                let playlist = Playlist(name: value)
+                if library.change({ $0.playlists.append(playlist) }) {
+                    query = ""
+                    editingPlaylist = playlist.id
+                }
+            }.disabled(playlistName.nonEmpty == nil)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Enter a name for your playlist.") }
         .sheet(isPresented: $spotifyImport, onDismiss: {
             if let id = importedSpotifyID {
                 playlists = true
@@ -902,6 +998,12 @@ struct VeloraGrid: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(playlists == value ? .isSelected : [])
         .accessibilityIdentifier(value ? "musicx-grid-playlists" : "musicx-grid-albums")
+    }
+
+    private func beginPlaylistCreation() {
+        searching = false
+        playlistName = ""
+        namingPlaylist = true
     }
 
     private func collectionGrid(_ mixes: [VeloraMix], owned: Bool = false) -> some View {

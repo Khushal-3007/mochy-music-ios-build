@@ -31,6 +31,21 @@ struct RecordingSearch: View {
         let revision: Int
     }
 
+    private struct LocalArtist: Identifiable {
+        var id: String { name }
+        let name: String
+        let tracks: [Track]
+    }
+
+    private struct LocalMatches {
+        var tracks: [Track] = []
+        var albums: [MusicXAlbum] = []
+        var artists: [LocalArtist] = []
+        var playlists: [Playlist] = []
+
+        var isEmpty: Bool { tracks.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty }
+    }
+
     private var draft: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var request: Request { Request(term: submitted, filter: filter, revision: revision) }
 
@@ -154,10 +169,10 @@ struct RecordingSearch: View {
                     .accessibilityIdentifier("musicx-suggestion-" + title)
             }
         }
-        let local = Array(matchingLibrary(for: draft).prefix(12))
+        let local = matchingLibrary(for: draft, filter: .all, limit: 12)
         librarySection(local)
         if suggestedTerm == draft {
-            let localIDs = Set(local.map(\.id))
+            let localIDs = Set(local.tracks.map(\.id))
             let media = recommended.filter { !localIDs.contains($0.id) }
             if !media.isEmpty {
                 Text("Suggested music").font(.headline).accessibilityAddTraits(.isHeader)
@@ -187,9 +202,9 @@ struct RecordingSearch: View {
                 }
             }
         }.scrollIndicators(.hidden)
-        let local = (filter == .all || filter == .songs) ? matchingLibrary(for: submitted) : []
+        let local = matchingLibrary(for: submitted, filter: filter)
         librarySection(local)
-        let localIDs = Set(local.map(\.id))
+        let localIDs = Set(local.tracks.map(\.id))
         let online = results.filter { !localIDs.contains($0.id) }
         if busy {
             ProgressView("Searching…").padding(.vertical, 23)
@@ -207,7 +222,7 @@ struct RecordingSearch: View {
             }.padding(.vertical, 16)
         } else if !online.isEmpty {
             Text("Catalog results").font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 8) {
+            LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(online) { entry in
                     RecordingEntryRow(entry: entry)
                 }
@@ -217,27 +232,67 @@ struct RecordingSearch: View {
         }
     }
 
-    @ViewBuilder private func librarySection(_ tracks: [Track]) -> some View {
-        if !tracks.isEmpty {
+    @ViewBuilder private func librarySection(_ matches: LocalMatches) -> some View {
+        if !matches.isEmpty {
             Text("In your library").font(.headline).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(tracks) { track in RecordingTrackRow(track: track, context: tracks) }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(matches.tracks) { track in RecordingTrackRow(track: track, context: matches.tracks) }
+                ForEach(matches.albums) { album in
+                    NavigationLink { RecordingTrackList(title: album.title, tracks: album.tracks) } label: {
+                        localCollectionLabel(title: album.title, detail: "Album · " + album.artist, first: album.tracks.first)
+                    }.buttonStyle(.plain)
+                }
+                ForEach(matches.artists) { artist in
+                    NavigationLink { RecordingTrackList(title: artist.name, tracks: artist.tracks) } label: {
+                        localCollectionLabel(title: artist.name, detail: "Artist", first: artist.tracks.first)
+                    }.buttonStyle(.plain)
+                }
+                ForEach(matches.playlists) { playlist in
+                    NavigationLink { RecordingPlaylistDetail(playlistID: playlist.id) } label: {
+                        localCollectionLabel(title: playlist.name, detail: "Playlist", first: playlist.tracks.first.flatMap { library.data.tracks[$0] })
+                    }.buttonStyle(.plain)
+                }
             }.accessibilityElement(children: .contain)
                 .accessibilityIdentifier("musicx-search-local")
         }
     }
 
-    private func matchingLibrary(for term: String) -> [Track] {
-        guard !term.isEmpty else { return [] }
-        let store = library.data
-        let ids = store.saved + store.liked + store.playlists.flatMap(\.tracks) + store.downloads.keys.sorted()
-        var seen = Set<String>()
-        return ids.compactMap { id -> Track? in
-            guard seen.insert(id).inserted, let track = store.tracks[id],
-                  [track.title, track.artist, track.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(term)
-            else { return nil }
-            return track
+    private func localCollectionLabel(title: String, detail: String, first: Track?) -> some View {
+        HStack(spacing: 9) {
+            RecordingArt(url: first?.artwork, fileName: first?.filename, pixels: 180, fallbackTitle: title, track: first)
+                .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 9))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }.frame(minHeight: 44).contentShape(Rectangle())
+    }
+
+    private func matchingLibrary(for term: String, filter: CatalogFilter, limit: Int = .max) -> LocalMatches {
+        guard !term.isEmpty else { return LocalMatches() }
+        let tracks = library.orderedMusicXTracks
+        var matches = LocalMatches()
+        if filter == .all || filter == .songs {
+            matches.tracks = Array(tracks.lazy.filter {
+                [$0.title, $0.artist, $0.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(term)
+            }.prefix(limit))
         }
+        if filter == .all || filter == .albums {
+            matches.albums = Array(library.musicXAlbums.lazy.filter {
+                [$0.title, $0.artist].joined(separator: " ").localizedCaseInsensitiveContains(term)
+            }.prefix(limit))
+        }
+        if filter == .all || filter == .artists {
+            let groups = Dictionary(grouping: tracks.filter { $0.artist.localizedCaseInsensitiveContains(term) }, by: \.artist)
+            matches.artists = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .prefix(limit).map { LocalArtist(name: $0, tracks: groups[$0] ?? []) }
+        }
+        if filter == .all || filter == .playlists {
+            matches.playlists = Array(library.data.playlists.lazy.filter { $0.name.localizedCaseInsensitiveContains(term) }.prefix(limit))
+        }
+        return matches
     }
 
     private func beginRequest() {
@@ -917,6 +972,7 @@ struct RecordingTrackRow: View {
     let track: Track
     var context: [Track] = []
     var indexed = false
+    @State private var successfulLibraryMutation = 0
 
     var body: some View {
         HStack(spacing: 6) {
@@ -935,18 +991,27 @@ struct RecordingTrackRow: View {
                 Button("Play next") { player.append(track, next: true) }
                 Button("Add to queue") { player.append(track) }
                 Button(library.data.liked.contains(track.id) ? "Unlike" : "Like") { library.change { $0.like(track) } }
-                Button("Save to library") { library.change { $0.save(track) } }
+                let saved = library.data.saved.contains(track.id)
+                Button {
+                    if library.change({ $0.save(track) }) { successfulLibraryMutation += 1 }
+                } label: {
+                    Label(saved ? "Saved to library" : "Save to library", systemImage: saved ? "checkmark" : "plus")
+                }.disabled(saved)
                 if !library.data.playlists.isEmpty {
                     Menu("Add to playlist") {
                         ForEach(library.data.playlists) { playlist in
-                            Button(playlist.name) {
-                                library.change {
+                            let contained = playlist.tracks.contains(track.id)
+                            Button {
+                                if library.change({
                                     guard let index = $0.playlists.firstIndex(where: { $0.id == playlist.id }),
                                           !$0.playlists[index].tracks.contains(track.id) else { return }
                                     $0.tracks[track.id] = track
                                     $0.playlists[index].tracks.append(track.id)
-                                }
-                            }
+                                }) { successfulLibraryMutation += 1 }
+                            } label: {
+                                Label(playlist.name, systemImage: contained ? "checkmark" : "plus")
+                            }.disabled(contained)
+                                .accessibilityLabel(contained ? "\(playlist.name), already added" : playlist.name)
                         }
                     }
                 }
@@ -966,7 +1031,7 @@ struct RecordingTrackRow: View {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
                     .frame(width: 44, height: 44).background(Color.primary.opacity(0.055), in: Circle())
             }.accessibilityLabel("Options for " + track.title)
-        }
+        }.sensoryFeedback(.success, trigger: successfulLibraryMutation)
     }
 }
 
