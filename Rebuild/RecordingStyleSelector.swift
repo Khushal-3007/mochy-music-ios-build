@@ -220,6 +220,7 @@ struct RecordingStyleSelector: View {
                     safeArea: safeArea,
                     openOptions: {},
                     openLyrics: {},
+                openQueue: {},
                     openStyles: {},
                     close: {}
                 )
@@ -231,7 +232,9 @@ struct RecordingStyleSelector: View {
                 nextLyric: nil,
                 safeArea: safeArea,
                 openStyles: {},
+                openOptions: {},
                 openLyrics: {},
+                openQueue: {},
                 close: {}
             )
         case .fullView:
@@ -241,6 +244,7 @@ struct RecordingStyleSelector: View {
                 safeArea: safeArea,
                 openOptions: {},
                 openLyrics: {},
+                openQueue: {},
                 openStyles: {},
                 close: {}
             )
@@ -249,7 +253,9 @@ struct RecordingStyleSelector: View {
                 track: track,
                 safeArea: safeArea,
                 openStyles: {},
+                openOptions: {},
                 openLyrics: {},
+                openQueue: {},
                 close: {}
             )
         case .bedside:
@@ -257,7 +263,9 @@ struct RecordingStyleSelector: View {
                 track: track,
                 safeArea: safeArea,
                 openStyles: {},
+                openOptions: {},
                 openLyrics: {},
+                openQueue: {},
                 close: {}
             )
         }

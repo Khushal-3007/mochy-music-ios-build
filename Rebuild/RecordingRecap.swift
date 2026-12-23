@@ -185,7 +185,7 @@ struct RecordingScratchCard: View {
         VStack(spacing: 14) {
             Text(revealed ? "Your recap is ready" : "Scratch to reveal")
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(revealed ? Color.green : .white)
+                .foregroundStyle(revealed ? Color.green : Color.primary)
             GeometryReader { geometry in
                 ZStack {
                     RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.17))
@@ -222,6 +222,7 @@ struct RecordingScratchCard: View {
         .accessibilityAction(named: Text("Reveal recap card")) { reveal() }
         .fullScreenCover(isPresented: $board) {
             RecordingRecap(data: recap) { board = false }
+                .environment(\.colorScheme, .dark)
         }
     }
 

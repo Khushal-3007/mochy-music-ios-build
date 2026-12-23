@@ -3,11 +3,14 @@ import SwiftUI
 struct RecordingIpodView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var playbackClock: PlaybackClock
+    @EnvironmentObject private var library: Library
 
     let track: Track
     let safeArea: EdgeInsets
     let openStyles: () -> Void
+    let openOptions: () -> Void
     let openLyrics: () -> Void
+    let openQueue: () -> Void
     let close: () -> Void
 
     @State private var scrub: Double?
@@ -34,15 +37,27 @@ struct RecordingIpodView: View {
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    Button(action: close) {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Color(white: 0.25))
-                            .frame(width: 44, height: 44)
+                    HStack {
+                        Button(action: openOptions) {
+                            Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Playback options")
+                        Spacer()
+                        Button(action: close) {
+                            Image(systemName: "chevron.down")
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Close player")
+                        Spacer()
+                        Button(action: openQueue) {
+                            Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Queue")
                     }
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.25))
                     .buttonStyle(.plain)
                     .padding(.top, max(16, safeArea.top + 8))
-                    .accessibilityLabel("Close player")
 
                     ipodScreen(width: width - 38)
                         .padding(.top, 16)
@@ -87,31 +102,20 @@ struct RecordingIpodView: View {
                     Image(systemName: player.playing ? "play.fill" : "pause.fill")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Color(red: 0.22, green: 0.56, blue: 0.96))
-                    // Classic green battery glyph
-                    HStack(spacing: 1) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .strokeBorder(Color(white: 0.35), lineWidth: 1)
-                            .frame(width: 20, height: 10)
-                            .overlay(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(red: 0.54, green: 0.88, blue: 0.36), Color(red: 0.31, green: 0.72, blue: 0.16)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .padding(1.5)
-                                    .frame(width: 15)
-                            }
-                        Rectangle()
-                            .fill(Color(white: 0.35))
-                            .frame(width: 2, height: 4)
+                    Button {
+                        library.change { $0.like(track) }
+                    } label: {
+                        Image(systemName: library.data.liked.contains(track.id) ? "heart.fill" : "heart")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(white: 0.20))
+                            .frame(width: 44, height: 44)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(library.data.liked.contains(track.id) ? "Unlike" : "Like")
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 24)
+            .frame(height: 44)
             .background(
                 LinearGradient(
                     colors: [Color(white: 0.95), Color(white: 0.82)],

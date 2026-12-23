@@ -107,7 +107,9 @@ final class Library: ObservableObject {
     func saveSpotifyPlaylist(_ source: SpotifyPlaylistImport, liked: Bool) throws -> (Playlist, Int) {
         guard isReadable else { throw CocoaError(.fileReadCorruptFile) }
         guard !source.tracks.isEmpty else { throw SpotifyPlaylistImport.ImportError.empty }
-        let playlist = Playlist(name: source.name, tracks: source.tracks.map(\.id), imported: true)
+        let ids = source.tracks.map(\.id)
+        let existing = data.playlists.first { $0.imported == true && $0.name == source.name && $0.tracks == ids }
+        let playlist = existing ?? Playlist(name: source.name, tracks: ids, imported: true)
         guard change({ store in
             for track in source.tracks {
                 if store.tracks[track.id] == nil { store.tracks[track.id] = track }
@@ -120,7 +122,7 @@ final class Library: ObservableObject {
                 let imported = source.tracks.map(\.id).filter { existing.insert($0).inserted }
                 store.liked.insert(contentsOf: imported, at: 0)
             }
-            store.playlists.append(playlist)
+            if existing == nil { store.playlists.append(playlist) }
         }) else { throw CocoaError(.fileWriteUnknown) }
         return (playlist, source.skipped)
     }

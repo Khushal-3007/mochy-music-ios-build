@@ -12,6 +12,7 @@ struct RecordingTurntableView: View {
     var safeArea: EdgeInsets = EdgeInsets()
     let openOptions: () -> Void
     let openLyrics: () -> Void
+    let openQueue: () -> Void
     let openStyles: () -> Void
     let close: () -> Void
 
@@ -47,6 +48,9 @@ struct RecordingTurntableView: View {
                         Image(systemName: "chevron.down").frame(width: 44, height: 44)
                     }.accessibilityLabel("Close player")
                     Spacer()
+                    Button(action: openQueue) {
+                        Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                    }.accessibilityLabel("Queue")
                 }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white)

@@ -3,7 +3,6 @@ import SwiftUI
 struct RecordingProfile: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
-
     @AppStorage("username") private var username = ""
     @AppStorage("profile.code") private var profileCode = ""
     @State private var editingProfile = false
@@ -12,7 +11,7 @@ struct RecordingProfile: View {
 
     private var recentTracks: [Track] {
         var seen = Set<String>()
-        return library.data.history.compactMap { item -> Track? in
+        return library.data.history.compactMap { item in
             guard seen.insert(item.trackID).inserted else { return nil }
             return library.data.tracks[item.trackID]
         }
@@ -29,116 +28,103 @@ struct RecordingProfile: View {
     }
 
     private var listeningTime: String {
-        if listeningMinutes < 60 { return "\(listeningMinutes)" }
+        if listeningMinutes < 60 { return "\(listeningMinutes)m" }
         return "\(listeningMinutes / 60)h \(listeningMinutes % 60)m"
-    }
-
-    private var listeningUnit: String {
-        if listeningMinutes >= 60 { return "total" }
-        return listeningMinutes == 1 ? "minute total" : "min total"
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.headline)
+                            .foregroundStyle(Color.indigo)
                             .frame(width: 44, height: 44)
-                            .background(.white.opacity(0.10), in: Circle())
+                            .background(Color(uiColor: .secondarySystemBackground), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Back to previous tab")
                     .accessibilityIdentifier("musicx-profile-back")
+                    Text("Profile").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Text("Profile").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
                 }
 
-                // Avatar + Display name + Profile ID + Edit profile pill
-                VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 16) {
                     Image(systemName: "person.crop.circle.fill")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 76, height: 76)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .background(Color(white: 0.14), in: Circle())
+                        .font(.system(size: 72))
+                        .foregroundStyle(Color.indigo.opacity(0.86))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(username.nonEmpty ?? "Listener")
+                            .font(.title2.bold())
+                        Text("Local profile")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        if !profileCode.isEmpty {
+                            Text("USR#\(profileCode)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                        Button {
+                            draftName = username
+                            editingProfile = true
+                        } label: {
+                            Label("Edit profile", systemImage: "pencil")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.indigo)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 4)
 
-                    Text(username.nonEmpty ?? "Listener")
-                        .font(.system(size: 30, weight: .bold))
-                        .tracking(-0.9)
-                        .foregroundStyle(.white)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        historyCard
+                        libraryCard
+                    }
+                    VStack(spacing: 12) {
+                        historyCard
+                        libraryCard
+                    }
+                }
 
-                    Text("LOCAL PROFILE USR#\(profileCode)")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.55))
-
-                    Button {
-                        draftName = username
-                        editingProfile = true
-                    } label: {
-                        Text("Edit profile")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(.white.opacity(0.12), in: Capsule())
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                VStack(spacing: 0) {
+                    NavigationLink { RecordingAudioLabView() } label: {
+                        navigationRow(title: "Audio Lab", subtitle: "Speed and audio format", icon: "waveform")
                     }
                     .buttonStyle(.plain)
-                }
-                .padding(.top, 12)
+                    .accessibilityIdentifier("rebuild-open-audiolab")
 
-                Divider().overlay(.white.opacity(0.08))
+                    Divider().padding(.leading, 64)
 
-                // Horizontal stats cards
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        statCard(
-                            title: "Listening history",
-                            badge: "RECORDED",
-                            primaryValue: "\(uniqueSongsCount)",
-                            primaryUnit: uniqueSongsCount == 1 ? "song" : "songs",
-                            secondaryValue: listeningTime,
-                            secondaryUnit: listeningUnit
-                        )
-                        statCard(
-                            title: "Library",
-                            badge: "SAVED",
-                            primaryValue: "\(library.data.saved.count)",
-                            primaryUnit: "Saved",
-                            secondaryValue: "\(library.data.liked.count)",
-                            secondaryUnit: "Liked"
-                        )
+                    NavigationLink { RecordingSettingsView() } label: {
+                        navigationRow(title: "Settings", subtitle: "Playback, lyrics and history", icon: "gearshape")
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("rebuild-open-settings")
                 }
+                .recordingPanel(radius: 20)
 
-                // Listening to rail
                 if !recentTracks.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         Text("Recently played")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
+                            HStack(alignment: .top, spacing: 12) {
                                 ForEach(recentTracks.prefix(10)) { track in
                                     Button { player.start(track, in: recentTracks) } label: {
-                                        VStack(alignment: .leading, spacing: 6) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             RecordingArt(url: track.artwork, fileName: track.filename, pixels: 320, fallbackTitle: track.title, track: track)
                                                 .frame(width: 118, height: 118)
                                                 .clipShape(.rect(cornerRadius: 14))
-                                            Text(track.title)
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(.white)
-                                                .lineLimit(1)
-                                            Text(track.artist)
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(.white.opacity(0.60))
-                                                .lineLimit(1)
+                                            Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                            Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                         }
                                         .frame(width: 118, alignment: .leading)
                                     }
@@ -149,58 +135,15 @@ struct RecordingProfile: View {
                     }
                 }
 
-                // Monthly Scratch Card / Recap
                 if let recap = RecordingRecapData(library: library.data, component: .month) {
                     RecordingScratchCard(recap: recap)
                 }
-
-                // Audio Lab & Settings Navigation
-                VStack(spacing: 10) {
-                    NavigationLink { RecordingAudioLabView() } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Audio Lab")
-                                    .font(.system(size: 18, weight: .bold))
-                                Text("Playback speed and current audio format")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.white.opacity(0.62))
-                            }
-                            Spacer()
-                            Image(systemName: "waveform.path.ecg")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
-                        .padding(16)
-                        .recordingPanel(radius: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("rebuild-open-audiolab")
-
-                    NavigationLink { RecordingSettingsView() } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Settings")
-                                    .font(.system(size: 18, weight: .bold))
-                                Text("Playback, History, Lyrics & About")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.white.opacity(0.62))
-                            }
-                            Spacer()
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
-                        .padding(16)
-                        .recordingPanel(radius: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("rebuild-open-settings")
-                }
                 RecordingBottomSpacer()
             }
-            .padding(.horizontal, 23)
-            .padding(.top, 5)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
+        .foregroundStyle(.primary)
         .accessibilityIdentifier("rebuild-profile-screen")
         .onAppear {
             if profileCode.isEmpty {
@@ -218,45 +161,56 @@ struct RecordingProfile: View {
         }
     }
 
-    private func statCard(
-        title: String,
-        badge: String,
-        primaryValue: String,
-        primaryUnit: String,
-        secondaryValue: String,
-        secondaryUnit: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white)
-                Text(badge)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(primaryValue)
-                        .font(.system(size: 32, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                    Text(primaryUnit)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.60))
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(secondaryValue)
-                        .font(.system(size: 32, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                    Text(secondaryUnit)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.60))
-                }
-            }
+    private var historyCard: some View {
+        statCard(title: "Listening", icon: "clock", first: "\(uniqueSongsCount)", firstLabel: "Songs played",
+                 second: listeningTime, secondLabel: "Listening time")
+    }
+
+    private var libraryCard: some View {
+        statCard(title: "Library", icon: "square.stack", first: "\(library.data.saved.count)", firstLabel: "Saved songs",
+                 second: "\(library.data.liked.count)", secondLabel: "Liked songs")
+    }
+
+    private func statCard(title: String, icon: String, first: String, firstLabel: String,
+                          second: String, secondLabel: String) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.indigo)
+            stat(value: first, label: firstLabel)
+            stat(value: second, label: secondLabel)
         }
         .padding(16)
-        .frame(minWidth: 256, alignment: .leading)
-        .recordingPanel(radius: 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .recordingPanel(radius: 20)
+    }
+
+    private func stat(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title2.bold().monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func navigationRow(title: String, subtitle: String, icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(Color.indigo)
+                .frame(width: 40, height: 40)
+                .background(Color.indigo.opacity(0.08), in: .rect(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -266,102 +220,108 @@ struct RecordingAudioLabView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(.white.opacity(0.14), in: Circle())
+                            .font(.headline)
+                            .foregroundStyle(Color.indigo)
                             .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                            .background(Color(uiColor: .secondarySystemBackground), in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Back to Profile")
-                    Spacer()
                     Text("Audio Lab")
-                        .font(.headline)
+                        .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Color.clear.frame(width: 44, height: 44)
-                        .accessibilityHidden(true)
                 }
-                .padding(.top, 4)
-
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text("Playback speed")
-                            .font(.system(size: 17, weight: .bold))
+                        Label("Playback speed", systemImage: "speedometer")
+                            .font(.headline)
                         Spacer()
                         Text(player.speed.formatted() + "×")
-                            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                            .font(.title3.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.indigo)
                             .accessibilityIdentifier("musicx-current-playback-speed")
                     }
-                    HStack(spacing: 4) {
-                        ForEach(Player.supportedSpeeds, id: \.self) { rate in
-                            Button { player.speed = rate } label: {
-                                Text(rate.formatted() + "×")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(player.speed == rate ? .black : .white)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
-                                    .background(player.speed == rate ? Color.white : Color.white.opacity(0.10), in: Capsule())
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            ForEach(Player.supportedSpeeds, id: \.self) { rate in
+                                speedButton(rate)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(rate.formatted() + "× playback speed")
-                            .accessibilityIdentifier("musicx-speed-" + String(rate))
-                            .accessibilityAddTraits(player.speed == rate ? .isSelected : [])
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 70))], spacing: 8) {
+                            ForEach(Player.supportedSpeeds, id: \.self) { rate in
+                                speedButton(rate)
+                            }
                         }
                     }
-                    Text("Select 1× for normal playback. The selected rate applies to the current song and future playback.")
+                    Text("Applies to the current song and future playback. Choose 1× for normal speed.")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.66))
+                        .foregroundStyle(.secondary)
                 }
                 .padding(16)
-                .recordingPanel(radius: 22)
+                .recordingPanel(radius: 20)
 
-                compactLabCard(title: "Current audio format",
-                               subtitle: player.track == nil ? "No song selected" : (player.streamCodec ?? "Format unavailable"),
-                               icon: "waveform")
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Audio processing", systemImage: "slider.vertical.3")
-                        .font(.system(size: 17, weight: .bold))
-                    Text("Equalizer, room simulation, spatial effects, bass boost, reverb, quality selection and crossfade are unavailable in this version.")
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.72))
+                HStack(spacing: 14) {
+                    if let track = player.track {
+                        RecordingArt(url: track.artwork, fileName: track.filename, pixels: 180, fallbackTitle: track.title, track: track)
+                            .frame(width: 60, height: 60)
+                            .clipShape(.rect(cornerRadius: 10))
+                    } else {
+                        Image(systemName: "waveform")
+                            .font(.title2)
+                            .foregroundStyle(Color.indigo)
+                            .frame(width: 44, height: 44)
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Current audio format").font(.headline)
+                        if let track = player.track {
+                            Text(track.title).font(.subheadline).lineLimit(2)
+                            Text(player.streamCodec ?? "Format unavailable").font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            Text("No song selected").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
-                .recordingPanel(radius: 22)
+                .padding(16)
+                .recordingPanel(radius: 20)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Audio processing", systemImage: "info.circle")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Equalizer, room simulation, spatial effects, bass boost, reverb, quality selection and crossfade are unavailable.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4)
                 RecordingBottomSpacer()
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
-        .background(Color.black.ignoresSafeArea())
+        .foregroundStyle(.primary)
         .toolbar(.hidden, for: .navigationBar)
         .accessibilityIdentifier("rebuild-audiolab-screen")
     }
 
-    private func compactLabCard(title: String, subtitle: String, icon: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
-            }
-            Spacer()
-            Image(systemName: icon)
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.white.opacity(0.30))
+    private func speedButton(_ rate: Float) -> some View {
+        Button { player.speed = rate } label: {
+            Text(rate.formatted() + "×")
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+                .foregroundStyle(player.speed == rate ? Color.white : Color.primary)
+                .background(player.speed == rate ? Color.indigo : Color(uiColor: .systemBackground), in: Capsule())
         }
-        .padding(18)
-        .recordingPanel(radius: 20)
+        .buttonStyle(.plain)
+        .accessibilityLabel(rate.formatted() + "× playback speed")
+        .accessibilityIdentifier("musicx-speed-" + String(rate))
+        .accessibilityAddTraits(player.speed == rate ? .isSelected : [])
     }
 }
 
@@ -374,17 +334,21 @@ struct RecordingSettingsView: View {
         List {
             Section("Playback") {
                 Toggle(isOn: $player.autoplay) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Autoplay")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Autoplay", systemImage: "infinity")
                         Text("Continue when the queue ends")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Toggle("Shuffle", isOn: $player.shuffle)
-                Picker("Repeat", selection: $player.repeatMode) {
+                Toggle(isOn: $player.shuffle) {
+                    Label("Shuffle", systemImage: "shuffle")
+                }
+                Picker(selection: $player.repeatMode) {
                     Text("Off").tag(Player.RepeatMode.off)
                     Text("Queue").tag(Player.RepeatMode.all)
                     Text("One song").tag(Player.RepeatMode.one)
+                } label: {
+                    Label("Repeat", systemImage: "repeat")
                 }
                 .accessibilityIdentifier("musicx-settings-repeat")
             }
@@ -392,12 +356,16 @@ struct RecordingSettingsView: View {
                 Toggle("Romanize Hindi lyrics as main line", isOn: $romanizeAsMain)
             }
             Section("Library") {
-                NavigationLink("History") {
+                NavigationLink {
                     RecordingTrackList(title: "History", tracks: library.data.history.compactMap { library.data.tracks[$0.trackID] })
+                } label: {
+                    Label("History", systemImage: "clock")
                 }
             }
             Section("About") {
-                Link("Music X · Mochy source and credits", destination: URL(string: "https://github.com/realidkroo/mochy-music")!)
+                Link(destination: URL(string: "https://github.com/realidkroo/mochy-music")!) {
+                    Label("Music X · Mochy source and credits", systemImage: "link")
+                }
             }
             Section {
                 RecordingBottomSpacer()

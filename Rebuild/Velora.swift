@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let ink = Color(red: 0.16, green: 0.14, blue: 0.43)
+private let ink = Color.indigo
 
 struct VeloraMix: Identifiable {
     let id: String
@@ -91,16 +91,17 @@ private struct VeloraCover: View {
     let song: Track?
     let cover: URL?
     let title: String
+    var pixels = 800
 
     var body: some View {
-        RecordingArt(url: cover, fileName: song?.filename, pixels: 800, fallbackTitle: title, track: song)
+        RecordingArt(url: cover, fileName: song?.filename, pixels: pixels, fallbackTitle: title, track: song)
     }
 }
 
 private struct Sleeve: View {
     var mix: VeloraMix
     var body: some View {
-        VeloraCover(song: mix.tracks.first, cover: mix.art, title: mix.title)
+        VeloraCover(song: mix.tracks.first, cover: mix.art, title: mix.title, pixels: 600)
     }
 }
 
@@ -109,22 +110,20 @@ private struct Masthead: View {
     let leading: () -> Void
     let trailing: () -> Void
     var body: some View {
-        ZStack {
-            Text("Music X").font(.system(size: 30, weight: .heavy, design: .rounded))
-                .tracking(-2).foregroundStyle(ink)
-            HStack {
-                icon(back ? "arrow.left" : "person.crop.circle.fill", back ? "Back" : "Profile", leading)
-                Spacer()
-                icon(back ? "sparkles" : "rectangle.stack", back ? "Shuffle" : "Browse mixes", trailing)
-            }
-        }.padding(.horizontal, 16).padding(.vertical, 8)
+        HStack(spacing: 8) {
+            if back { icon("chevron.left", "Back", leading) }
+            RecordingHeader(title: back ? "Mixes" : "Home")
+            icon(back ? "shuffle" : "rectangle.stack", back ? "Shuffle" : "Browse mixes", trailing)
+            if !back { icon("person.crop.circle.fill", "Open profile", leading) }
+        }.padding(.horizontal, 20).padding(.vertical, 5)
     }
     private func icon(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 21)).frame(width: 46, height: 46)
-                .background(Color(white: 0.965), in: Circle())
+            Image(systemName: symbol).font(.system(size: 20, weight: .medium)).frame(width: 44, height: 44)
+                .foregroundStyle(ink)
+                .background(Color(uiColor: .secondarySystemBackground), in: Circle())
 
-        }.accessibilityLabel(name)
+        }.buttonStyle(.plain).accessibilityLabel(name)
     }
 }
 
@@ -138,6 +137,7 @@ struct VeloraHome: View {
     let browseLibrary: () -> Void
     let browseSearch: () -> Void
     let open: (VeloraMix) -> Void
+    let isActive: () -> Bool
     @State private var releases = false
     private var mixes: [VeloraMix] {
         let local = library.data.playlists.map { list in
@@ -147,13 +147,25 @@ struct VeloraHome: View {
         let savedMix = saved.isEmpty ? [] : [VeloraMix(id: "saved", title: "Saved songs", tracks: saved)]
         return feed.picks + savedMix + local
     }
+    private var recentlyPlayed: [Track] {
+        var seen = Set<String>()
+        var tracks: [Track] = []
+        for event in library.data.history.sorted(by: { $0.date > $1.date }) {
+            if seen.insert(event.trackID).inserted, let track = library.data.tracks[event.trackID] {
+                tracks.append(track)
+                if tracks.count == 12 { break }
+            }
+        }
+        return tracks
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
             let items = mixes
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Masthead(back: false, leading: profile) { releases = true }
+                    Masthead(back: false, leading: { cancelPendingPlay(); profile() }) { cancelPendingPlay(); releases = true }
                     if items.isEmpty {
                         if feed.busy {
                             loadingCards(width: w)
@@ -180,38 +192,31 @@ struct VeloraHome: View {
                                 Label("Showing saved discovery. Retry refresh", systemImage: "arrow.clockwise").font(.footnote)
                             }.padding(.horizontal, 16).accessibilityHint(failure)
                         }
-                        rail(Array(items.prefix(3)), width: w * 0.69, interactive: true) { mix in
-                            featuredCard(mix, height: w * 0.375)
+                        heading("Featured mixes")
+                        rail(Array(items.prefix(3)), width: w * 0.47, interactive: true) { mix in
+                            featuredCard(mix, height: w * 0.47)
                         }
                         if items.count > 3 {
                             heading("Explore mixes")
-                            rail(Array(items.dropFirst(3).prefix(10)), width: w * 0.45) { mix in
-                                VStack(spacing: 4) {
-                                    ZStack {
-                                        Sleeve(mix: mix).frame(width: w * 0.28, height: w * 0.28).clipShape(Circle())
-                                        ForEach(Array(mix.tracks.prefix(3).enumerated()), id: \.offset) { i, song in
-                                            VeloraCover(song: song, cover: song.artwork, title: song.title).frame(width: 26, height: 26).clipShape(Circle())
-                                                .shadow(radius: 4).offset(x: i == 0 ? -52 : 50, y: i == 0 ? 28 : CGFloat(i * 32 - 70))
-                                        }
-                                    }.padding(.top, 12)
-
-                                    Text(mix.title).font(.headline)
-                                    Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) tracks").font(.caption2).foregroundStyle(.secondary)
-                                }.lineLimit(2).padding(.horizontal, 10).padding(.bottom, 14).frame(maxWidth: .infinity)
-                                    .background(Color(white: 0.975), in: .rect(cornerRadius: 30))
-                                    .shadow(color: .black.opacity(0.08), radius: 10, y: 7)
+                            rail(Array(items.dropFirst(3).prefix(10)), width: w * 0.34) { mix in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Sleeve(mix: mix).aspectRatio(1, contentMode: .fit)
+                                        .clipShape(.rect(cornerRadius: 14))
+                                    Text(mix.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                                    Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? "\(mix.tracks.count) tracks")
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        if !library.data.history.isEmpty {
+                        let tracks = recentlyPlayed
+                        if !tracks.isEmpty {
                             heading("Recently played")
-                            let recent = library.data.history.reversed().compactMap { library.data.tracks[$0.trackID] }
-                            let tracks = Array(recent.prefix(12))
                             ScrollView(.horizontal) {
                                 HStack(spacing: 12) {
-                                    ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
-                                        Button { player.startRadio(track) } label: {
+                                    ForEach(tracks) { track in
+                                        Button { cancelPendingPlay(); player.startRadio(track) } label: {
                                             VStack(alignment: .leading, spacing: 6) {
-                                                VeloraCover(song: track, cover: track.artwork, title: track.title)
+                                                VeloraCover(song: track, cover: track.artwork, title: track.title, pixels: 320)
                                                     .frame(width: 104, height: 104).clipShape(.rect(cornerRadius: 14))
                                                 Text(track.title).font(.caption.bold()).lineLimit(1).frame(width: 104, alignment: .leading)
                                             }
@@ -223,9 +228,11 @@ struct VeloraHome: View {
                         if items.count > 13 {
                             heading("More to explore")
                             rail(Array(items.dropFirst(13)), width: w * 0.45) { mix in
-                                Sleeve(mix: mix).frame(height: w * 0.55)
-                                    .overlay(alignment: .topLeading) { Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption2).padding(7).background(.thinMaterial, in: Capsule()).padding(10) }
-                                    .clipShape(.rect(cornerRadius: 20))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 14))
+                                    Text(mix.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                                    Text(mix.remote?.filter == .albums ? "Album" : "Playlist").font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -233,56 +240,59 @@ struct VeloraHome: View {
                 }
             }.refreshable { await feed.load(library) }
         }
+        .onChange(of: isActive()) { _, active in if !active { cancelPendingPlay() } }
+        .onDisappear { cancelPendingPlay() }
         .sheet(isPresented: $releases) {
             NavigationStack {
-                List(feed.picks) { mix in Button(mix.title) { releases = false; open(mix) } }
-                    .navigationTitle("Browse mixes").tint(ink)
+                List(mixes) { mix in
+                    Button { releases = false; open(mix) } label: {
+                        HStack(spacing: 12) {
+                            Sleeve(mix: mix).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(mix.title).font(.headline)
+                                Text(mix.remote?.detail.nonEmpty ?? "\(mix.tracks.count) tracks")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                    }.buttonStyle(.plain)
+                }
+                .navigationTitle("Browse mixes").tint(ink)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { releases = false } } }
             }
         }
     }
     private func featuredCard(_ mix: VeloraMix, height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ZStack(alignment: .bottomTrailing) {
-                Button { open(mix) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(mix.remote?.filter == .albums ? "Album" : "Featured mix")
-                            .font(.caption).foregroundStyle(.secondary)
-                        HStack {
-                            Text(mix.title).font(.headline.weight(.bold)).tracking(-0.4).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                        }
-                        .frame(minHeight: 44)
-                        Sleeve(mix: mix)
-                            .frame(height: height)
-                            .overlay(LinearGradient(colors: [.black.opacity(0.18), .clear, .black.opacity(0.72)],
-                                                    startPoint: .top, endPoint: .bottom))
-                            .overlay(alignment: .bottomLeading) {
-                                Text(mix.remote?.detail.nonEmpty ?? mix.tracks.prefix(3).compactMap { $0.artist.nonEmpty }.joined(separator: " · ").nonEmpty ?? "\(mix.tracks.count) tracks")
-                                    .font(.caption).lineLimit(2).foregroundStyle(.white)
-                                    .padding(.leading, 13).padding(.trailing, 70).padding(.bottom, 13)
-                            }
-                            .clipShape(.rect(cornerRadius: 24))
-                            .shadow(color: .black.opacity(0.23), radius: 13, y: 10)
-                    }
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 6) {
+            Button { cancelPendingPlay(); open(mix) } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Sleeve(mix: mix)
+                        .frame(height: height)
+                        .clipShape(.rect(cornerRadius: 14))
+                    Text(mix.title).font(.headline).lineLimit(2, reservesSpace: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(mix.title)
-                .accessibilityHint("Open mix")
-                .accessibilityIdentifier("velora-feature-" + mix.id)
-
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(mix.title)
+            .accessibilityHint("Open mix")
+            .accessibilityIdentifier("velora-feature-" + mix.id)
+            HStack(spacing: 4) {
+                Text(mix.remote?.detail.nonEmpty ?? mix.tracks.prefix(3).compactMap { $0.artist.nonEmpty }.joined(separator: " · ").nonEmpty ?? "\(mix.tracks.count) tracks")
+                    .font(.caption).lineLimit(2).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { start(mix) } label: {
                     Group {
-                        if starting == mix.id { ProgressView().tint(ink) }
+                        if starting == mix.id { ProgressView().tint(.white) }
                         else { Image(systemName: "play.fill") }
-                    }.foregroundStyle(ink)
+                    }.foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(Color.white, in: Circle())
+                        .background(ink, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play " + mix.title)
-                .padding(13)
             }
         }
     }
@@ -296,7 +306,7 @@ struct VeloraHome: View {
             VStack(alignment: .leading, spacing: 8) {
                 RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.12)).frame(width: 105, height: 13)
                 RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.15)).frame(width: 160, height: 23)
-                RoundedRectangle(cornerRadius: 24).fill(.gray.opacity(0.11)).frame(width: width * 0.69, height: width * 0.375)
+                RoundedRectangle(cornerRadius: 14).fill(.gray.opacity(0.11)).frame(width: width * 0.47, height: width * 0.47)
             }.padding(.horizontal, 16).accessibilityHidden(true)
             HStack(spacing: 9) {
                 ForEach(0..<2) { _ in
@@ -307,39 +317,51 @@ struct VeloraHome: View {
         }.padding(.top, 8)
     }
 
-    private func start(_ mix: VeloraMix) {
+    private func cancelPendingPlay() {
         playTask?.cancel()
+        playTask = nil
+        starting = nil
+    }
+
+    private func start(_ mix: VeloraMix) {
+        cancelPendingPlay()
+        let currentOccurrence = player.currentOccurrenceID
+        let wantsPlay = player.wantsPlay
         starting = mix.id
         playTask = Task {
-            defer { if !Task.isCancelled { starting = nil } }
+            defer { if !Task.isCancelled { starting = nil; playTask = nil } }
             do {
                 let songs = try await feed.tracks(for: mix)
                 try Task.checkCancellation()
+                guard isActive(), currentOccurrence == player.currentOccurrenceID, wantsPlay == player.wantsPlay else { return }
                 guard let first = songs.first else { throw MusicError.noStream }
                 player.start(first, in: songs)
             } catch {
-                if !Task.isCancelled { library.error = error.localizedDescription }
+                if !Task.isCancelled && isActive() && currentOccurrence == player.currentOccurrenceID && wantsPlay == player.wantsPlay {
+                    library.error = error.localizedDescription
+                }
             }
         }
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(ink).padding(.leading, 16).padding(.top, 22).padding(.bottom, 13)
+        Text(text).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            .padding(.leading, 20).padding(.top, 16).padding(.bottom, 4)
     }
     private func rail<Card: View>(_ items: [VeloraMix], width: CGFloat, interactive: Bool = false, @ViewBuilder card: @escaping (VeloraMix) -> Card) -> some View {
         ScrollView(.horizontal) {
-            LazyHStack(spacing: 9) {
+            LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(items) { mix in
                     if interactive {
                         card(mix).frame(width: width)
 
                     } else {
-                        Button { open(mix) } label: { card(mix).frame(width: width) }
+                        Button { cancelPendingPlay(); open(mix) } label: { card(mix).frame(width: width) }
                             .buttonStyle(.plain).accessibilityLabel(mix.title).accessibilityIdentifier("velora-mix-" + mix.id)
                     }
                 }
             }.scrollTargetLayout().padding(.vertical, 6)
-        }.contentMargins(.horizontal, 16).scrollTargetBehavior(CardProximitySnap(stride: width + 9)).scrollIndicators(.hidden)
+        }.contentMargins(.horizontal, 20).scrollTargetBehavior(CardProximitySnap(stride: width + 12)).scrollIndicators(.hidden)
     }
 }
 
@@ -386,53 +408,66 @@ struct VeloraDeck: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
+            LazyVStack(spacing: 0) {
                 Masthead(back: true, leading: back) {
                     if let song = songs.randomElement() { player.start(song, in: songs.shuffled()) }
                 }
                 if let mix {
-                    Text("Mix: \(mix.title)").font(.subheadline.weight(.semibold))
-                        .accessibilityIdentifier("musicx-deck-mix-title").foregroundStyle(ink)
-                        .lineLimit(1).padding(.horizontal, 20).padding(.top, 4)
+                    Text(mix.title).font(.headline)
+                        .accessibilityIdentifier("musicx-deck-mix-title").foregroundStyle(.secondary)
+                        .lineLimit(2).padding(.horizontal, 20).padding(.top, 8)
                 }
                 if loading || (mix == nil && feed.busy) { ProgressView().padding(60) }
                 else if let chosen {
                     fan.padding(.top, 8)
-                    Text(chosen.title).font(.title2.bold()).lineLimit(2).accessibilityIdentifier("musicx-deck-focused-track").padding(.horizontal).padding(.top, 8)
-                    Text(chosen.artist).font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 5)
-                    Text("\(songs.count) tracks").font(.footnote).foregroundStyle(.secondary)
-                    HStack(spacing: 0) {
-                        Button { step(-1) } label: { Image(systemName: "backward.fill") }.accessibilityLabel("Previous cover")
+                    Text(chosen.title).font(.title2.bold()).lineLimit(2).multilineTextAlignment(.center)
+                        .accessibilityIdentifier("musicx-deck-focused-track").padding(.horizontal).padding(.top, 4)
+                    Text([chosen.artist.nonEmpty, "\(index + 1) of \(songs.count) tracks"].compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal).padding(.top, 4)
+                    HStack(spacing: 12) {
+                        Button { step(-1) } label: {
+                            Image(systemName: "backward.fill").frame(width: 48, height: 48).recordingPanel(radius: 24)
+                        }.accessibilityLabel("Previous cover")
                         Button {
                             if player.track?.id == chosen.id { player.toggle() } else { player.start(chosen, in: songs) }
                         } label: {
-                            Image(systemName: player.track?.id == chosen.id && player.wantsPlay ? "pause.circle" : "play.circle").font(.title2).foregroundStyle(ink)
+                            let playing = player.track?.id == chosen.id && player.wantsPlay
+                            Label(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill")
+                                .font(.headline).foregroundStyle(.white)
+                                .padding(.horizontal, 24).frame(minWidth: 136, minHeight: 48)
+                                .background(ink, in: Capsule())
                         }.accessibilityIdentifier("deck-play")
-                        Button { step(1) } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Next cover")
-                    }.buttonStyle(DeckButton()).background(Color(white: 0.95), in: Capsule())
-                        .shadow(color: .black.opacity(0.12), radius: 6, y: 5).padding(.vertical, 24)
+                        Button { step(1) } label: {
+                            Image(systemName: "forward.fill").frame(width: 48, height: 48).recordingPanel(radius: 24)
+                        }.accessibilityLabel("Next cover")
+                    }.buttonStyle(.plain).padding(.vertical, 16)
+                    Text("In this mix").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.bottom, 8)
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 8) {
+                        LazyHStack(alignment: .top, spacing: 10) {
                             ForEach(songs.indices, id: \.self) { i in
                                 Button { settle(at: nearestSlot(for: i), playIfActive: false); player.start(songs[i], in: songs) } label: {
-                                    VeloraCover(song: songs[i], cover: songs[i].artwork, title: songs[i].title)
-                                        .frame(width: 149, height: 225)
-                                        .overlay(alignment: .bottomLeading) {
-                                            Text(songs[i].title).font(.caption.bold()).foregroundStyle(.white)
-                                                .lineLimit(2).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                                .background(LinearGradient(colors: [.clear, .black.opacity(0.83)], startPoint: .top, endPoint: .bottom))
-                                        }
-                                        .clipShape(.rect(cornerRadius: 21))
-                                }.accessibilityLabel(songs[i].title)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        VeloraCover(song: songs[i], cover: songs[i].artwork, title: songs[i].title, pixels: 320)
+                                            .frame(width: 112, height: 112).clipShape(.rect(cornerRadius: 12))
+                                            .overlay {
+                                                if i == index { RoundedRectangle(cornerRadius: 12).strokeBorder(ink, lineWidth: 3) }
+                                            }
+                                        Text(songs[i].title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                                    }.frame(width: 112, alignment: .leading)
+                                }.buttonStyle(.plain).accessibilityLabel(songs[i].title)
+                                    .accessibilityAddTraits(i == index ? .isSelected : [])
                             }
-                        }.padding(.horizontal, 16)
+                        }.padding(.horizontal, 20)
                     }.scrollIndicators(.hidden)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Tracks").font(.title2.bold()).foregroundStyle(ink).padding(.vertical, 8)
-                        ForEach(songs) { song in
-                            RecordingTrackRow(track: song, context: songs)
-                        }
-                    }.padding(.horizontal, 20).padding(.top, 22)
+                    Text("Tracks").font(.title3.bold())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 8)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(songs.indices, id: \.self) { i in
+                        RecordingTrackRow(track: songs[i], context: songs)
+                            .padding(.horizontal, 20).padding(.vertical, 3)
+                    }
                 } else {
                     ContentUnavailableView("No tracks", systemImage: "music.note", description: Text(error ?? "Choose a playlist on Home."))
                     if error != nil { Button("Retry") { Task { await resolve() } } }
@@ -506,7 +541,7 @@ struct VeloraDeck: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .frame(height: 242)
+        .frame(height: 220)
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 5)
@@ -686,12 +721,6 @@ struct VeloraDeck: View {
     }
 }
 
-private struct DeckButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(width: 52, height: 48).foregroundStyle(.secondary).opacity(configuration.isPressed ? 0.4 : 1)
-    }
-}
-
 struct VeloraGrid: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var feed: VeloraFeed
@@ -736,67 +765,77 @@ struct VeloraGrid: View {
     }
 
     var body: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                RecordingHeader(title: "Library")
+                Button { searching = false; manage() } label: {
+                    Label("Manage", systemImage: "slider.horizontal.3")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .recordingPanel(radius: 22)
+                }.buttonStyle(.plain).accessibilityLabel("Manage library")
+            }.padding(.vertical, 5)
             HStack {
-                Button { reverse.toggle() } label: { Image(systemName: "arrow.up.arrow.down").frame(width: 46, height: 46).background(Color(white: 0.97), in: Circle()) }.accessibilityLabel("Reverse order")
+                Button { reverse.toggle() } label: {
+                    Image(systemName: reverse ? "arrow.up" : "arrow.down")
+                        .frame(width: 44, height: 44).recordingPanel(radius: 22)
+                }.accessibilityLabel("Reverse order")
+                    .accessibilityValue(reverse ? "Reversed" : "Original order")
+                    .accessibilityIdentifier("musicx-grid-order")
                 Spacer()
                 HStack(spacing: 3) {
                     segment("Albums", value: false)
                     segment("Playlists", value: true)
                 }.padding(3).background(Color.primary.opacity(0.05), in: Capsule())
                 Spacer()
-                Button { columns = columns == 3 ? 2 : 3 } label: { Image(systemName: "square.grid.2x2").frame(width: 46, height: 46).background(Color(white: 0.97), in: Circle()) }.accessibilityLabel("Change grid size")
-            }.foregroundStyle(ink).padding(.top, 8)
-            HStack(spacing: 10) {
-                HStack {
-                Image(systemName: "magnifyingglass")
+                Button { columns = columns == 3 ? 2 : 3 } label: {
+                    Image(systemName: columns == 3 ? "square.grid.3x3" : "square.grid.2x2")
+                        .frame(width: 44, height: 44).recordingPanel(radius: 22)
+                }.accessibilityLabel("Change grid size")
+                    .accessibilityValue("\(columns) columns")
+                    .accessibilityIdentifier("musicx-grid-size")
+            }.foregroundStyle(ink).buttonStyle(.plain)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Find albums or playlists", text: $query).accessibilityIdentifier("velora-grid-search")
                     .focused($searching).submitLabel(.done).onSubmit { searching = false }
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44) }
                         .accessibilityLabel("Clear collection search")
                 }
-            }.padding(.horizontal, 16).frame(height: 46).background(.white, in: Capsule()).shadow(color: .black.opacity(0.08), radius: 6, y: 3)
-                Button {
-                    searching = false
-                    manage()
-                } label: {
-                    Text("Manage").font(.subheadline.weight(.semibold)).foregroundStyle(ink)
-                        .padding(.horizontal, 10).frame(height: 46)
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Manage library")
-            }
+            }.padding(.horizontal, 14).frame(minHeight: 44).recordingPanel(radius: 22)
             Button {
                 searching = false
                 spotifyImport = true
             } label: {
                 Label("Import Spotify playlist", systemImage: "square.and.arrow.down")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(ink.opacity(0.09), in: .rect(cornerRadius: 12))
             }.buttonStyle(.plain).foregroundStyle(ink)
             ScrollView {
                 let owned = visible(local)
                 let suggestions = visible(discover)
                 VStack(alignment: .leading, spacing: 16) {
                     Text(playlists ? "Your playlists" : "Your albums")
-                        .font(.headline).accessibilityAddTraits(.isHeader)
+                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     if owned.isEmpty {
                         if query.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text(playlists ? "Create a playlist for your favorite music." : "Save or import music to build your library.")
                                     .foregroundStyle(.secondary).font(.subheadline)
-                                Button("Manage library") { searching = false; manage() }.buttonStyle(.bordered)
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                                Button(playlists ? "Create playlist" : "Add music", systemImage: "plus") { searching = false; manage() }
+                                    .buttonStyle(.bordered).controlSize(.large)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).recordingPanel(radius: 14)
                         } else if suggestions.isEmpty {
                             ContentUnavailableView("No matches", systemImage: "magnifyingglass", description: Text(query))
                         }
                     } else {
-                        collectionGrid(owned)
+                        collectionGrid(owned, owned: true)
                     }
                     if !suggestions.isEmpty {
                         Text(playlists ? "Discover playlists" : "Discover albums")
-                            .font(.headline).accessibilityAddTraits(.isHeader)
+                            .font(.title3.bold()).accessibilityAddTraits(.isHeader)
                         collectionGrid(suggestions)
                     } else if loadingAlbums && !playlists {
                         ProgressView("Loading discovery").padding(.vertical, 20)
@@ -810,7 +849,7 @@ struct VeloraGrid: View {
                 }
                 RecordingBottomSpacer()
             }.scrollDismissesKeyboard(.interactively)
-        }.padding(.horizontal, 15)
+        }.padding(.horizontal, 20)
         .sheet(isPresented: $spotifyImport, onDismiss: {
             if let id = importedSpotifyID {
                 playlists = true
@@ -856,8 +895,8 @@ struct VeloraGrid: View {
         Button { playlists = value } label: {
             Text(name).font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 9).frame(minHeight: 44)
-                .background(playlists == value ? Color.white : Color.clear, in: Capsule())
-                .foregroundStyle(playlists == value ? ink : .secondary)
+                .background(playlists == value ? ink : Color.clear, in: Capsule())
+                .foregroundStyle(playlists == value ? Color.white : .secondary)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -865,13 +904,14 @@ struct VeloraGrid: View {
         .accessibilityIdentifier(value ? "musicx-grid-playlists" : "musicx-grid-albums")
     }
 
-    private func collectionGrid(_ mixes: [VeloraMix]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 14) {
+    private func collectionGrid(_ mixes: [VeloraMix], owned: Bool = false) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: columns), alignment: .leading, spacing: 14) {
             ForEach(mixes) { mix in
-                Button {
+                let playlistID = owned && playlists ? UUID(uuidString: mix.id) : nil
+                VStack(alignment: .leading, spacing: 2) {
+                    Button {
                     searching = false
-                    if playlists, mix.tracks.isEmpty, let id = UUID(uuidString: mix.id),
-                       library.data.playlists.contains(where: { $0.id == id }) {
+                    if mix.tracks.isEmpty, let id = playlistID {
                         editingPlaylist = id
                     } else {
                         open(mix)
@@ -879,7 +919,7 @@ struct VeloraGrid: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         Sleeve(mix: mix).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12))
-                        Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                        Text(mix.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2, reservesSpace: true)
                         Text(mix.remote?.detail.nonEmpty ?? mix.tracks.first?.artist.nonEmpty ?? (mix.tracks.count == 1 ? "1 song" : "\(mix.tracks.count) songs"))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -887,11 +927,22 @@ struct VeloraGrid: View {
                     .accessibilityLabel(mix.title)
                     .accessibilityIdentifier("grid-" + mix.id)
                     .contextMenu {
-                        if playlists, let id = UUID(uuidString: mix.id),
-                           library.data.playlists.contains(where: { $0.id == id }) {
-                            Button("Edit playlist", systemImage: "pencil") { editingPlaylist = id }
+                        if let id = playlistID {
+                            Button("Edit playlist", systemImage: "pencil") { searching = false; editingPlaylist = id }
                         }
                     }
+                    if let id = playlistID {
+                        Button { searching = false; editingPlaylist = id } label: {
+                            Label("Edit", systemImage: "pencil")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundStyle(ink)
+                                .background(ink.opacity(0.06), in: .rect(cornerRadius: 9))
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel("Edit playlist " + mix.title)
+                            .accessibilityIdentifier("musicx-grid-edit-" + mix.id)
+                    }
+                }
             }
         }
     }

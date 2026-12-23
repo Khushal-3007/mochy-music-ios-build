@@ -116,9 +116,9 @@ struct RecordingShell: View {
                                 tabRoot(item)
                                     .toolbar(.hidden, for: .navigationBar)
                             }
-                            .environment(\.colorScheme, item == .profile ? .dark : .light)
+                            .environment(\.colorScheme, .light)
                             .environment(\.musicXDockHeight, item == .search && searchEditing ? 0 : systemTabHeight + (player.track == nil ? 24 : 96))
-                            .tint(item == .profile ? .white : Color.indigo)
+                            .tint(Color.indigo)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .opacity(item == tab ? 1 : 0)
                             .allowsHitTesting(item == tab)
@@ -128,11 +128,11 @@ struct RecordingShell: View {
 
                     if !expanded && !(tab == .search && searchEditing) {
                         chrome
-                        NativeMusicTabBar(selection: tab == .profile ? previousProfileTab : tab, darkSurface: tab == .profile, height: $systemTabHeight, onSelect: select)
+                        NativeMusicTabBar(selection: tab == .profile ? previousProfileTab : tab, darkSurface: false, height: $systemTabHeight, onSelect: select)
                             .ignoresSafeArea(.container, edges: .all)
                     }
                 }
-                .background((tab == .profile ? Color.black : Color(red: 0.98, green: 0.975, blue: 0.96)).ignoresSafeArea())
+                .background(Color(red: 0.98, green: 0.975, blue: 0.96).ignoresSafeArea())
                 .onAppear { safeInsets = geometry.safeAreaInsets }
                 .onChange(of: geometry.safeAreaInsets, initial: true) { _, value in safeInsets = value }
             }
@@ -146,8 +146,8 @@ struct RecordingShell: View {
                     .zIndex(2)
             }
         }
-        .tint(.white)
-        .preferredColorScheme(!launchReady || expanded || tab == .profile ? .dark : .light)
+        .tint(expanded ? Color.white : Color.indigo)
+        .preferredColorScheme(!launchReady || expanded ? .dark : .light)
         .environmentObject(velora)
         .onChange(of: player.track?.id) { _, id in
             if id == nil && expanded { setPlayer(false) }
@@ -157,7 +157,7 @@ struct RecordingShell: View {
             NavigationStack {
                 RecordingLibrary(openProfile: { adding = false; select(.profile) })
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { adding = false } } }
-            }.preferredColorScheme(.dark)
+            }.preferredColorScheme(.light)
         }
         .task(id: launchReady) {
             guard launchReady, homeRevealStage == .chrome else { return }
@@ -269,7 +269,7 @@ struct RecordingShell: View {
                 .modifier(MusicXMiniPlayerMaterial())
                 .foregroundStyle(Color.primary)
                 .overlay(alignment: .bottomLeading) {
-                    RecordingMiniProgress(duration: player.duration, color: tab == .profile ? Color.white.opacity(0.8) : Color.indigo)
+                    RecordingMiniProgress(duration: player.duration, color: Color.indigo)
                         .padding(.horizontal, 13)
                         .allowsHitTesting(false)
                 }
@@ -282,7 +282,7 @@ struct RecordingShell: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 21)
         .padding(.bottom, systemTabHeight + 8)
-        .environment(\.colorScheme, tab == .profile ? .dark : .light)
+        .environment(\.colorScheme, .light)
     }
 
     private func showMix(_ mix: VeloraMix) {
@@ -294,7 +294,7 @@ struct RecordingShell: View {
     @ViewBuilder private func tabRoot(_ item: RecordingTab) -> some View {
         switch item {
         case .home:
-            VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix)
+            VeloraHome(profile: { select(.profile) }, browseLibrary: { select(.library) }, browseSearch: { select(.search) }, open: showMix, isActive: { tab == .home && !expanded })
         case .deck: VeloraDeck(isActive: { tab == .deck && !expanded }, back: { select(previousMixTab) })
         case .search:
             RecordingSearch(openProfile: { select(.profile) }, onEditingChanged: { searchEditing = $0 })
@@ -482,14 +482,17 @@ struct RecordingHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 31, weight: .bold)).tracking(-1.35)
+                .font(.system(.title2, design: .rounded).weight(.bold)).tracking(-0.6)
+                .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let openProfile {
                 Button(action: openProfile) {
                     Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 26)).foregroundStyle(.secondary)
-                        .frame(width: 44, height: 42)
+                        .font(.system(size: 21, weight: .medium)).foregroundStyle(Color.indigo)
+                        .frame(width: 44, height: 44)
+                        .background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                        .contentShape(Circle())
                 }.buttonStyle(.plain).accessibilityLabel("Open profile")
             }
         }

@@ -36,7 +36,7 @@ struct RecordingSearch: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 15) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 RecordingHeader(title: "Search", openProfile: openProfile)
                 searchField
                 if draft.isEmpty {
@@ -47,7 +47,7 @@ struct RecordingSearch: View {
                     submittedResults
                 }
                 RecordingBottomSpacer()
-            }.padding(.horizontal, 23).padding(.top, 5)
+            }.padding(.horizontal, 20).padding(.top, 5)
         }
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("rebuild-search-screen")
@@ -84,7 +84,7 @@ struct RecordingSearch: View {
 
     @ViewBuilder private var browse: some View {
         if let history = library.data.recentSearches, !history.isEmpty {
-            Text("Search history").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Search history").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             ForEach(history.prefix(6), id: \.self) { term in
                 HStack(spacing: 4) {
                     Button { submit(term) } label: {
@@ -124,8 +124,9 @@ struct RecordingSearch: View {
             Text("Explore music by entering a search above.").font(.subheadline).foregroundStyle(.secondary)
         }
         ForEach(moodGroups, id: \.self) { group in
-            Text(group).font(.headline).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
+            Text(group).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                .padding(.top, 4)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 ForEach(moods.filter { $0.group == group }) { mood in
                     NavigationLink { RecordingCollection(collection: mood.collection) } label: {
                         moodCell(mood)
@@ -177,7 +178,8 @@ struct RecordingSearch: View {
                         Text(item.rawValue)
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 13).frame(minHeight: 44)
-                            .background(Color.indigo.opacity(item == filter ? 0.19 : 0.07), in: Capsule())
+                            .foregroundStyle(item == filter ? Color.white : .primary)
+                            .background(item == filter ? Color.indigo : Color(uiColor: .secondarySystemBackground), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(item == filter ? .isSelected : [])
@@ -341,10 +343,10 @@ struct RecordingSearch: View {
                           green: Double((mood.color >> 8) & 255) / 255,
                           blue: Double(mood.color & 255) / 255)
         return ZStack(alignment: .leading) {
-            LinearGradient(colors: [color.opacity(0.28), color.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .background(Color(white: 0.14))
-            HStack(spacing: 8) {
-                Text(mood.collection.title).font(.subheadline.weight(.semibold))
+            LinearGradient(colors: [color.opacity(0.42), color.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .background(Color(white: 0.09))
+            HStack(alignment: .center, spacing: 8) {
+                Text(mood.collection.title).font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                 Spacer(minLength: 4)
@@ -352,13 +354,35 @@ struct RecordingSearch: View {
                     RecordingArt(url: artwork, pixels: 150)
                         .frame(width: 43, height: 43).clipShape(.rect(cornerRadius: 8))
                 } else {
-                    Image(systemName: "music.note.list")
-                        .font(.title3.weight(.medium)).foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 32, height: 42)
+                    Image(systemName: categorySymbol(mood.collection.title, group: mood.group))
+                        .font(.title2.weight(.medium)).foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(.black.opacity(0.18), in: .rect(cornerRadius: 10))
                         .accessibilityHidden(true)
                 }
             }.padding(12)
-        }.frame(minHeight: 65).clipShape(.rect(cornerRadius: 12))
+        }.frame(minHeight: 66).clipShape(.rect(cornerRadius: 14))
+    }
+
+    private func categorySymbol(_ title: String, group: String) -> String {
+        switch title.lowercased() {
+        case "chill": return "wind"
+        case "christmas": return "snowflake"
+        case "commute": return "car.fill"
+        case "energize": return "bolt.fill"
+        case "feel good": return "sun.max.fill"
+        case "focus": return "scope"
+        case "gaming": return "gamecontroller.fill"
+        case "party": return "party.popper.fill"
+        case "romance": return "heart.fill"
+        case "sad": return "cloud.rain.fill"
+        case "sleep": return "moon.stars.fill"
+        case "workout": return "figure.run"
+        case "classical": return "pianokeys"
+        case "rock", "metal": return "guitars.fill"
+        case "hip-hop", "hip hop", "rap": return "mic.fill"
+        default: return group.localizedCaseInsensitiveContains("genre") ? "waveform" : "music.note"
+        }
     }
 
     #if DEBUG
@@ -533,12 +557,21 @@ struct RecordingLibrary: View {
                         }
                         tile("Recently added", songs.count, songs.first) { RecordingTrackList(title: "Recently added", tracks: songs) }
                         tile("Liked", liked.count, liked.first) { RecordingTrackList(title: "Liked", tracks: liked) }
-                        HStack {
-                            Button("Import files", systemImage: "square.and.arrow.down") { importing = true }
+                        HStack(spacing: 10) {
+                            Button { importing = true } label: {
+                                Label("Import files", systemImage: "square.and.arrow.down")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Color.indigo.opacity(0.09), in: .rect(cornerRadius: 12))
+                            }
                                 .disabled(importProgress != nil)
-                            Spacer()
-                            Button("New playlist", systemImage: "plus") { name = ""; naming = true }
-                        }.font(.system(size: 14, weight: .semibold)).padding(.vertical, 10)
+                            Button { name = ""; naming = true } label: {
+                                Label("New playlist", systemImage: "plus")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Color.indigo, in: .rect(cornerRadius: 12))
+                                    .foregroundStyle(.white)
+                            }
+                            .accessibilityLabel("New playlist")
+                        }.buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Color.indigo).padding(.vertical, 10)
                     } else {
                         let matches = songs.filter {
                             [$0.title, $0.artist, $0.album ?? ""].joined(separator: " ").localizedCaseInsensitiveContains(query)
@@ -548,7 +581,7 @@ struct RecordingLibrary: View {
                     }
                 }
                 RecordingBottomSpacer()
-            }.padding(.horizontal, 23).padding(.top, 5)
+            }.padding(.horizontal, 20).padding(.top, 5)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .commaSeparatedText], allowsMultipleSelection: true) { result in
             Task {
@@ -599,7 +632,8 @@ struct RecordingLibrary: View {
             Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
                 .padding(.horizontal, 13)
                 .frame(minHeight: 44)
-                .background(.white.opacity(selected ? 0.19 : 0.09), in: Capsule())
+                .foregroundStyle(selected ? Color.white : .primary)
+                .background(selected ? Color.indigo : Color(uiColor: .secondarySystemBackground), in: Capsule())
         }.buttonStyle(.plain)
     }
 
@@ -609,13 +643,17 @@ struct RecordingLibrary: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 14, weight: .semibold))
-                    Text(count.formatted()).font(.system(size: 27, weight: .bold)).foregroundStyle(.white.opacity(0.57))
+                    Text(count.formatted()).font(.title2.bold()).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if let cover {
                     RecordingArt(url: cover.artwork, fileName: cover.filename, pixels: 180, fallbackTitle: cover.title, track: cover)
-                        .frame(width: 56, height: 40).clipShape(.rect(cornerRadius: 9))
-                        .rotationEffect(.degrees(-8)).offset(x: 9, y: 10)
+                        .frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 9))
+                } else {
+                    Image(systemName: title == "Liked" ? "heart" : "music.note.list")
+                        .font(.title3).foregroundStyle(Color.indigo)
+                        .frame(width: 44, height: 44)
+                        .background(Color.indigo.opacity(0.08), in: .rect(cornerRadius: 9))
                 }
             }.padding(11).frame(maxWidth: .infinity, minHeight: title == "Recently added" || title == "Liked" ? 94 : 74, alignment: .leading)
                 .recordingPanel(radius: 14).clipShape(.rect(cornerRadius: 14))
@@ -793,7 +831,7 @@ struct RecordingTrackList: View {
                     }
                     if alphabetical {
                         TextField("Search all songs", text: $query)
-                            .padding(.horizontal, 14).frame(height: 40).recordingPanel(radius: 19)
+                            .padding(.horizontal, 14).frame(minHeight: 44).recordingPanel(radius: 22)
                             .accessibilityIdentifier("library-all-songs-search")
                         if visible.isEmpty, query.nonEmpty != nil {
                             Text("No songs match your search").foregroundStyle(.secondary)
@@ -816,13 +854,7 @@ struct RecordingTrackList: View {
                 .padding(.trailing, alphabetical ? 17 : 0)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background {
-                if alphabetical {
-                    LinearGradient(colors: [Color(red: 0.22, green: 0.075, blue: 0.13), .black],
-                                   startPoint: .top, endPoint: .bottom)
-                        .ignoresSafeArea()
-                }
-            }
+            .background(Color(uiColor: .systemBackground))
             .overlay(alignment: .trailing) {
                 if alphabetical, !grouped.isEmpty {
                     letterIndex(grouped: grouped, scroll: scroll)
@@ -856,7 +888,7 @@ struct RecordingTrackList: View {
                     } label: {
                         Text(letter).font(.system(size: 10, weight: .semibold))
                             .frame(width: 28, height: rowHeight)
-                            .foregroundStyle(grouped[letter] == nil ? Color.white.opacity(0.35) : .white)
+                            .foregroundStyle(grouped[letter] == nil ? Color.secondary.opacity(0.45) : Color.indigo)
                     }
                     .buttonStyle(.plain)
                     .disabled(grouped[letter] == nil)

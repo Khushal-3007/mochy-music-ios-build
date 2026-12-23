@@ -50,7 +50,9 @@ struct RecordingCoverView: View {
     let nextLyric: String?
     let safeArea: EdgeInsets
     let openStyles: () -> Void
+    let openOptions: () -> Void
     let openLyrics: () -> Void
+    let openQueue: () -> Void
     let close: () -> Void
 
     @State private var scrub: Double?
@@ -149,6 +151,8 @@ struct RecordingCoverView: View {
                         HStack {
                             coverButton("square.stack", label: "Styles", action: openStyles)
                             coverButton("text.alignleft", label: "Lyrics", action: openLyrics)
+                            coverButton("list.bullet", label: "Queue", action: openQueue)
+                            coverButton("ellipsis", label: "Playback options", action: openOptions)
                             Spacer()
                             Button(action: close) {
                                 Image(systemName: "chevron.down")

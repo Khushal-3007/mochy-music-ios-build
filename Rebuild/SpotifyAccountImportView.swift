@@ -7,10 +7,18 @@ import WebKit
 private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     @Published private(set) var status = "Sign in to your Spotify account"
-    @Published private(set) var readyForLikedImport = false
+    @Published private(set) var selection: Selection?
+    @Published private(set) var selectionReady = false
+    var readyForLikedImport: Bool { selection == .liked && selectionReady }
+
+    enum Selection: Equatable {
+        case liked, playlist
+        var title: String { self == .liked ? "Liked Songs" : "playlist" }
+    }
     private var desktopLibrary = false
     private var handoffPending = false
     private var cookieCheckPending = false
+    private var evaluatedURL: URL?
     private var observer: Task<Void, Never>?
 
     override init() {
@@ -43,12 +51,18 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
         webView.stopLoading()
     }
 
+    func reload() {
+        selectionReady = false
+        webView.reload()
+    }
+
     func openLikedSongs() {
         // A manual retry always reaches the web library, even if Spotify has
         // changed its session-cookie name. The website will request login if needed.
         desktopLibrary = true
         handoffPending = false
-        readyForLikedImport = false
+        selection = nil
+        selectionReady = false
         status = "Opening Spotify Liked Songs…"
         webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
     }
@@ -61,11 +75,30 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
     }
 
     private func checkSession() {
-        if desktopLibrary, webView.url?.host == "open.spotify.com" {
+        if desktopLibrary, let url = webView.url, url.host == "open.spotify.com" {
+            let selected: Selection?
+            if url.path.hasSuffix("/collection/tracks") || url.path.hasSuffix("/collection/tracks/") {
+                selected = .liked
+            } else if url.pathComponents.contains("playlist") {
+                selected = .playlist
+            } else {
+                selected = nil
+            }
+            if evaluatedURL != url || selection != selected {
+                evaluatedURL = url
+                selection = selected
+                selectionReady = false
+            }
+            guard let selected else {
+                status = "Open Liked Songs or a playlist in Spotify."
+                return
+            }
+            guard !webView.isLoading else { return }
             webView.evaluateJavaScript("Boolean(window.musicXSpotifyImportReady && window.musicXSpotifyImportReady())") { [weak self] value, _ in
-                guard let self else { return }
-                self.readyForLikedImport = (value as? Bool) == true
-                if self.readyForLikedImport { self.status = "Liked Songs loaded" }
+                guard let self, self.webView.url == url, !self.webView.isLoading else { return }
+                let ready = (value as? Bool) == true
+                self.selectionReady = ready
+                self.status = ready ? "\(selected.title.capitalized) ready to import" : "Loading \(selected.title)…"
             }
             return
         }
@@ -84,7 +117,8 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
             guard self.handoffPending || SpotifyLoginNavigation.isPostLogin(self.webView.url) else { return }
             self.desktopLibrary = true
             self.handoffPending = false
-            self.readyForLikedImport = false
+            self.selection = nil
+            self.selectionReady = false
             self.status = "Signed in. Loading Liked Songs…"
             self.webView.load(URLRequest(url: SpotifyLoginNavigation.libraryURL))
         }
@@ -110,7 +144,8 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
         }
         if url.host == "accounts.spotify.com" && url.path.contains("/login") {
             desktopLibrary = false
-            readyForLikedImport = false
+            selection = nil
+            selectionReady = false
             status = "Sign in to your Spotify account"
         }
         preferences.preferredContentMode = desktopLibrary && url.host == "open.spotify.com" ? .desktop : .mobile
@@ -119,10 +154,15 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
         if SpotifyLoginNavigation.isSpotifyWebURL(url),
            (action.navigationType == .linkActivated || action.targetFrame == nil) {
             decisionHandler(.cancel, preferences)
+            selectionReady = false
             webView.load(action.request)
             return
         }
         decisionHandler(.allow, preferences)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        selectionReady = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -308,10 +348,16 @@ private final class SpotifyAccountBrowser: NSObject, ObservableObject, WKNavigat
     throw lastError || Error("Could not read playlist.");
   }
   Object.defineProperty(window, "musicXSpotifyImport", {value:importCurrent});
-  Object.defineProperty(window, "musicXSpotifyImportReady", {value:() =>
-    /\/collection\/tracks\/?$/.test(location.pathname) &&
-    [...snapshots.values()].some(s => s.body.operationName === "fetchLibraryTracks" ||
-      /LibraryTracks|LikedSongs/.test(s.body.operationName))});
+  Object.defineProperty(window, "musicXSpotifyImportReady", {value:() => {
+    const liked = /\/collection\/tracks\/?$/.test(location.pathname);
+    const id = location.pathname.match(/\/playlist\/([A-Za-z0-9]{22})(?:\/|$)/)?.[1];
+    if (!liked && !id) return false;
+    return [...snapshots.values()].some(s => {
+      const op = s.body.operationName;
+      return liked ? op === "fetchLibraryTracks" || /LibraryTracks|LikedSongs/.test(op) :
+        op.startsWith("fetchPlaylist") && String(s.body.variables?.uri || "").endsWith(":" + id);
+    });
+  }});
 })();
 
 """#
@@ -339,29 +385,69 @@ struct SpotifyAccountImportView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 8) {
-                Text(browser.status)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal)
-                SpotifyBrowserView(webView: browser.webView)
-                    .frame(maxHeight: .infinity)
-                if let error { Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal) }
-                if let result {
-                    Text("\(result.name) · \(result.tracks.count) imported" + (skipped > 0 ? " · \(skipped) skipped" : ""))
-                        .font(.subheadline.weight(.semibold))
-                    Button("Open imported playlist") { onImported(result.id); dismiss() }
-                        .buttonStyle(.borderedProminent)
-                } else {
-                    HStack {
-                        Button("Liked Songs") { browser.openLikedSongs() }
-                        Button("Reload") { browser.webView.reload() }
-                        Spacer()
-                        Button(action: importSelected) {
-                            if busy { ProgressView("Importing…") }
-                            else { Text("Import playlist") }
-                        }.buttonStyle(.borderedProminent)
-                    }.padding(.horizontal).disabled(busy)
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    if busy || (browser.selection != nil && !browser.selectionReady) {
+                        ProgressView()
+                    } else {
+                        Image(systemName: browser.selectionReady ? "checkmark.circle.fill" : "person.crop.circle")
+                            .foregroundStyle(Color.indigo)
+                    }
+                    Text(busy ? "Importing tracks from Spotify…" : browser.status)
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
                 }
-            }.padding(.bottom, 8)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemBackground))
+
+                if let result {
+                    SpotifyImportResultCard(playlist: result, skipped: skipped) {
+                        onImported(result.id)
+                        dismiss()
+                    }
+                    .padding(20)
+                    Spacer()
+                } else {
+                    SpotifyBrowserView(webView: browser.webView)
+                        .frame(maxHeight: .infinity)
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.circle")
+                                .font(.footnote).foregroundStyle(.red)
+                                .accessibilityLabel("Import failed. " + error)
+                        }
+                        HStack {
+                            Button { browser.openLikedSongs() } label: {
+                                Label("Liked Songs", systemImage: "heart")
+                                    .frame(minHeight: 44)
+                            }
+                            Spacer()
+                            Button { browser.reload() } label: {
+                                Label("Reload", systemImage: "arrow.clockwise")
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(busy)
+                        Button(action: importSelected) {
+                            if busy {
+                                HStack {
+                                    ProgressView().tint(.white)
+                                    Text("Importing…")
+                                }.frame(maxWidth: .infinity, minHeight: 44)
+                            } else {
+                                Label(importActionTitle, systemImage: "arrow.down.circle.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy || !browser.selectionReady)
+                    }
+                    .padding(16)
+                    .background(.regularMaterial)
+                }
+            }
             .navigationTitle("Spotify account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -387,8 +473,14 @@ struct SpotifyAccountImportView: View {
         .interactiveDismissDisabled(busy)
     }
 
+    private var importActionTitle: String {
+        guard browser.selectionReady, let selection = browser.selection else { return "Waiting for track list" }
+        if error != nil { return "Retry " + selection.title + " import" }
+        return "Import " + selection.title
+    }
+
     private func importSelected() {
-        guard !busy else { return }
+        guard !busy, browser.selectionReady, result == nil else { return }
         busy = true
         error = nil
         task = Task {

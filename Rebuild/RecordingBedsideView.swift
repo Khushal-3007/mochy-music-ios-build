@@ -7,7 +7,9 @@ struct RecordingBedsideView: View {
     let track: Track
     let safeArea: EdgeInsets
     let openStyles: () -> Void
+    let openOptions: () -> Void
     let openLyrics: () -> Void
+    let openQueue: () -> Void
 
     let close: () -> Void
 
@@ -87,6 +89,8 @@ struct RecordingBedsideView: View {
             HStack(spacing: 6) {
                 topButton("square.stack", label: "Styles", action: openStyles)
                 topButton("text.alignleft", label: "Lyrics", action: openLyrics)
+                topButton("list.bullet", label: "Queue", action: openQueue)
+                topButton("ellipsis", label: "Playback options", action: openOptions)
                 topButton("xmark", label: "Close player", action: close)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)

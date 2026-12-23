@@ -55,6 +55,7 @@ struct RecordingPlayer: View {
                             safeArea: safeArea,
                             openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
+                            openQueue: { showingQueue = true },
                             openStyles: { showingStyles = true },
                             close: close
                         )
@@ -63,7 +64,9 @@ struct RecordingPlayer: View {
                             track: track,
                             safeArea: safeArea,
                             openStyles: { showingStyles = true },
+                            openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
+                            openQueue: { showingQueue = true },
                             close: close
                         )
                     } else if bedsideReview || style == .bedside {
@@ -71,7 +74,9 @@ struct RecordingPlayer: View {
                             track: track,
                             safeArea: safeArea,
                             openStyles: { showingStyles = true },
+                            openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
+                            openQueue: { showingQueue = true },
                             close: close
                         )
                         .overlay(alignment: .top) { grabber.padding(.top, safeArea.top + 4) }
@@ -82,7 +87,9 @@ struct RecordingPlayer: View {
                             nextLyric: nextLyricText,
                             safeArea: safeArea,
                             openStyles: { showingStyles = true },
+                            openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
+                            openQueue: { showingQueue = true },
                             close: close
                         )
                     } else if turntableReview || style == .turntable {
@@ -92,6 +99,7 @@ struct RecordingPlayer: View {
                             safeArea: safeArea,
                             openOptions: { showingOptions = true },
                             openLyrics: { toLyrics(true) },
+                            openQueue: { showingQueue = true },
                             openStyles: { showingStyles = true },
                             close: close
                         )
@@ -110,9 +118,9 @@ struct RecordingPlayer: View {
                         transport
                         Spacer(minLength: 14)
                         HStack {
-                            Button("Lyrics", systemImage: "text.alignleft") { toLyrics(true) }
+                            Button("Lyrics", systemImage: "text.alignleft") { toLyrics(true) }.frame(minHeight: 44)
                             Spacer()
-                            Button("Queue", systemImage: "list.bullet") { showingQueue = true }
+                            Button("Queue", systemImage: "list.bullet") { showingQueue = true }.frame(minHeight: 44)
                         }
                         .font(.system(size: 14, weight: .semibold))
                         .buttonStyle(.plain)
@@ -297,7 +305,7 @@ struct RecordingPlayer: View {
                 Text(track.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.71)).lineLimit(1)
             }
             Spacer(minLength: 0)
-            circle(library.data.liked.contains(track.id) ? "heart.fill" : "heart", label: "Like", action: toggleLike)
+            circle(library.data.liked.contains(track.id) ? "heart.fill" : "heart", label: library.data.liked.contains(track.id) ? "Unlike" : "Like", action: toggleLike)
             circle("chevron.up", label: "Playback options") { showingOptions = true }
         }.padding(.horizontal, 23).padding(.vertical, 8)
     }
@@ -365,6 +373,7 @@ struct RecordingPlayer: View {
                             .frame(minHeight: 44)
                     }
                 option(player.shuffle ? "Shuffle on" : "Shuffle", icon: "shuffle") { player.shuffle.toggle() }
+                option("Queue", icon: "list.bullet") { showingQueue = true }
                 option("Styles", icon: "rectangle.stack") { showingStyles = true }
                 if showingLyrics {
                     option(romanizeAsMain ? "Romanized lyrics on top" : "Original lyrics on top", icon: "character.book.closed") {
@@ -389,7 +398,7 @@ struct RecordingPlayer: View {
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(maxWidth: 550, maxHeight: showingLyrics ? 535 : 340)
+            .frame(maxWidth: 550, maxHeight: showingLyrics ? 535 : 405)
             .background(.regularMaterial, in: .rect(cornerRadius: 23))
             .padding(.horizontal, 20).padding(.bottom, max(10, safeArea.bottom))
         }
@@ -517,6 +526,7 @@ struct RecordingPlayer: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 13, weight: .semibold))
                 .frame(width: 38, height: 38).background(.white.opacity(0.11), in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(label)
     }
 

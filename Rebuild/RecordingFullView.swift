@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecordingFullView: View {
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var library: Library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let track: Track
@@ -9,6 +10,7 @@ struct RecordingFullView: View {
     let safeArea: EdgeInsets
     let openOptions: () -> Void
     let openLyrics: () -> Void
+    let openQueue: () -> Void
     let openStyles: () -> Void
     let close: () -> Void
 
@@ -76,6 +78,23 @@ struct RecordingFullView: View {
 
                             if controlsShown {
                                 HStack(spacing: 10) {
+                                    Button {
+                                        library.change { $0.like(track) }
+                                    } label: {
+                                        Image(systemName: library.data.liked.contains(track.id) ? "heart.fill" : "heart")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(library.data.liked.contains(track.id) ? "Unlike" : "Like")
+                                    Button(action: openOptions) {
+                                        Image(systemName: "ellipsis")
+                                            .foregroundStyle(.white)
+                                            .frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Playback options")
                                     Button(action: toggleControls) {
                                         Image(systemName: "eye.slash")
                                             .font(.system(size: 12, weight: .semibold))
@@ -156,6 +175,13 @@ struct RecordingFullView: View {
                         if controlsShown {
                             VStack(spacing: 8) {
                                 HStack {
+                                    Button(action: openQueue) {
+                                        Label("Queue", systemImage: "list.bullet")
+                                            .font(.subheadline.weight(.semibold))
+                                            .frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.white)
                                     Spacer()
                                     Button(action: openLyrics) {
                                         Image(systemName: "chevron.up")
@@ -178,29 +204,6 @@ struct RecordingFullView: View {
                         }
                     }
 
-                    // Left-edge volume indicator (matches Android Full View)
-                    if controlsShown {
-                        Capsule()
-                            .fill(.white.opacity(0.45))
-                            .frame(width: 4, height: 100)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                            .padding(.leading, edgeStart - 8)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-
-                    // Top-left 3 status dots when controls are hidden
-                    if !controlsShown {
-                        HStack(spacing: 6) {
-                            Circle().fill(.white).frame(width: 6, height: 6)
-                            Circle().fill(.white.opacity(0.35)).frame(width: 6, height: 6)
-                            Circle().fill(.white.opacity(0.35)).frame(width: 6, height: 6)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .padding(.leading, edgeStart)
-                        .padding(.bottom, 22)
-                        .allowsHitTesting(false)
-                    }
                 }
                 .frame(width: landscapeWidth, height: landscapeHeight)
                 .rotationEffect(.degrees(90))
